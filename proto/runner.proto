@@ -1,0 +1,61 @@
+// DRAFT — Phase 2 contract between the Workspace Orchestrator (control plane)
+// and `ade-runner` inside each workspace container. Not compiled in the MVP,
+// where the engine runs in-process behind the same Rust traits
+// (ade_agent::RunStore / ModelClient). Transport: gRPC over mTLS.
+syntax = "proto3";
+package ade.runner.v1;
+
+// Implemented by ade-runner (inside the pod).
+service Runner {
+  // Start or resume a run. The runner streams events back until the run is terminal
+  // or the stream is cancelled; the control plane persists them (seq is assigned there).
+  rpc Drive(DriveRequest) returns (stream RunEvent);
+  rpc Cancel(RunRef) returns (Ack);
+  rpc Decide(ApprovalDecision) returns (Ack);
+  // Interactive terminal: client bytes in, terminal bytes out.
+  rpc Pty(stream PtyInput) returns (stream PtyOutput);
+  rpc Diff(WorkspaceRef) returns (DiffResponse);
+  rpc RestoreCheckpoint(Checkpoint) returns (Ack);
+}
+
+message RunRef { string run_id = 1; }
+message WorkspaceRef { string workspace_id = 1; }
+message Ack {}
+
+message DriveRequest {
+  string run_id = 1;
+  // Full serialized ade_agent::RunState (JSON) so a fresh pod can resume.
+  bytes state_json = 2;
+  string approval_mode = 3;   // always | risky | never
+  optional string test_command = 4;
+  // Short-lived token the runner presents to the AI Gateway; provider keys never enter the pod.
+  string gateway_token = 5;
+  string gateway_url = 6;
+}
+
+message RunEvent {
+  string run_id = 1;
+  // JSON of ade_protocol::EventKind; kept as JSON so the client protocol stays the single source of truth.
+  bytes kind_json = 2;
+  // Snapshot to persist after this event (sent on state transitions only).
+  optional bytes state_json = 3;
+}
+
+message ApprovalDecision {
+  string approval_id = 1;
+  bool approved = 2;
+  optional string note = 3;
+}
+
+message PtyInput {
+  oneof msg {
+    WorkspaceRef open = 1;
+    bytes data = 2;
+    Resize resize = 3;
+  }
+}
+message Resize { uint32 cols = 1; uint32 rows = 2; }
+message PtyOutput { bytes data = 1; }
+
+message DiffResponse { string stat = 1; string diff = 2; }
+message Checkpoint { string workspace_id = 1; string commit = 2; }

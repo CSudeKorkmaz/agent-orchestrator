@@ -1,0 +1,9 @@
+target
+node_modules
+**/node_modules
+.ade-data
+apps/desktop/dist
+apps/desktop/src-tauri/gen
+apps/desktop/src-tauri/target
+ade-server.toml
+.git

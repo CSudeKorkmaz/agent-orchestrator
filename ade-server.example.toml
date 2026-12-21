@@ -1,0 +1,50 @@
+# ADE control plane configuration. Copy to ade-server.toml and adjust.
+bind = "127.0.0.1:8787"
+data_dir = ".ade-data"
+session_ttl_hours = 12
+max_steps = 60
+max_tokens = 16000
+
+# Models. API keys are read from environment variables, never from this file.
+# A model whose key/env is missing is disabled at startup (see `ade-server models`).
+
+[[models]]
+id = "mock"
+display_name = "Mock (test, anahtarsız)"
+provider = "mock"
+model = "mock"
+
+[[models]]
+id = "claude-opus"
+display_name = "Claude Opus 5.5"
+provider = "anthropic"
+model = "claude-opus-5-5"
+api_key_env = "ADE_ANTHROPIC_API_KEY"
+external = true          # blocked for projects with allow_external_llm = false
+effort = "high"
+fallbacks = true         # server-side refusal fallback (beta header sent automatically)
+
+# In-house vLLM (OpenAI-compatible). Start vLLM with:
+#   vllm serve <model> --enable-auto-tool-choice --tool-call-parser <parser>
+# [[models]]
+# id = "inhouse-coder"
+# display_name = "Kurum içi Coder (vLLM)"
+# provider = "openai_compat"
+# model = "Qwen/Qwen3-Coder-30B-A3B-Instruct"
+# base_url = "http://gpu-01.internal:8000/v1"
+# external = false
+
+# [[models]]
+# id = "gpt"
+# provider = "openai_compat"
+# model = "<openai model name>"
+# base_url = "https://api.openai.com/v1"
+# api_key_env = "ADE_OPENAI_API_KEY"
+# external = true
+
+# MCP servers (stdio). Started per run with the worktree as cwd; their tools
+# appear as mcp__<name>__<tool> and always require approval in "risky" mode.
+# [[mcp_servers]]
+# name = "fs"
+# command = "npx"
+# args = ["-y", "@modelcontextprotocol/server-filesystem", "."]

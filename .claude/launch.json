@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "ade-server", "runtimeExecutable": "target/debug/ade-server", "runtimeArgs": ["serve"], "port": 8787 },
+    { "name": "desktop-ui", "runtimeExecutable": "corepack", "runtimeArgs": ["pnpm", "--dir", "apps/desktop", "dev"], "port": 1420 }
+  ]
+}

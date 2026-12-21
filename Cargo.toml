@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "apps/desktop/src-tauri"]
+# `cargo build` at the root builds only the server side; the desktop app is built with `pnpm tauri`.
+default-members = ["crates/ade-protocol", "crates/ade-llm", "crates/ade-agent", "crates/ade-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+ade-protocol = { path = "crates/ade-protocol" }
+ade-llm = { path = "crates/ade-llm" }
+ade-agent = { path = "crates/ade-agent" }
+anyhow = "1"
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tracing = "0.1"
+sha2 = "0.10"
+hex = "0.4"

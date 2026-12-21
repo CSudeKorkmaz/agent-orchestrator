@@ -1,0 +1,232 @@
+# ADE on k3s: control plane + in-house code model (vLLM on a Volcano/HAMi vGPU slice).
+# Apply:  sed "s#__IMAGE__#127.0.0.1:5000/ade/ade-server:<tag>#" deploy/k8s/ade.yaml | kubectl apply -f -
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ade
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ade-server-config
+  namespace: ade
+data:
+  ade-server.toml: |
+    bind = "0.0.0.0:8787"
+    data_dir = "/data"
+    session_ttl_hours = 12
+    max_steps = 60
+    # Output budget per model call; prompt + this must fit the model's context (40960 for Qwen3).
+    max_tokens = 8192
+
+    [[models]]
+    id = "qwen3-32b"
+    display_name = "Qwen3 32B (kurum içi, H200)"
+    provider = "openai_compat"
+    model = "qwen3-32b"
+    base_url = "http://ade-llm.ade.svc.cluster.local:8000/v1"
+    external = false
+
+    # Enabled only when the secret ade-llm-keys has ADE_ANTHROPIC_API_KEY.
+    [[models]]
+    id = "claude-opus"
+    display_name = "Claude Opus 5.5"
+    provider = "anthropic"
+    model = "claude-opus-5-5"
+    api_key_env = "ADE_ANTHROPIC_API_KEY"
+    external = true
+    effort = "high"
+    fallbacks = true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ade-data
+  namespace: ade
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ade-server
+  namespace: ade
+  labels: { app: ade-server }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # SQLite + local volume: exactly one writer
+  selector:
+    matchLabels: { app: ade-server }
+  template:
+    metadata:
+      labels: { app: ade-server }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: __NODE__
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: ade-server
+          image: __IMAGE__
+          ports: [{ containerPort: 8787, name: http }]
+          env:
+            - { name: ADE_CONFIG, value: /etc/ade/ade-server.toml }
+            - { name: RUST_LOG, value: "info,tower_http=info" }
+          envFrom:
+            - secretRef: { name: ade-llm-keys, optional: true }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: config, mountPath: /etc/ade }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { cpu: "4", memory: 8Gi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8787 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8787 }
+            periodSeconds: 20
+            failureThreshold: 6
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: ade-data }
+        - name: config
+          configMap: { name: ade-server-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ade-server
+  namespace: ade
+spec:
+  type: NodePort
+  selector: { app: ade-server }
+  ports:
+    - { port: 8787, targetPort: 8787, nodePort: 30787, name: http }
+---
+# ─────────────────────────── in-house model ───────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ade-models
+  namespace: ade
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 80Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ade-llm
+  namespace: ade
+  labels: { app: ade-llm }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: ade-llm }
+  template:
+    metadata:
+      labels: { app: ade-llm }
+      annotations:
+        scheduling.volcano.sh/queue-name: inference-queue
+        volcano.sh/vgpu-mode: hami-core
+    spec:
+      schedulerName: volcano
+      runtimeClassName: nvidia
+      nodeSelector:
+        kubernetes.io/hostname: __NODE__
+      initContainers:
+        # Downloads the weights once into the PVC; later restarts skip it.
+        - name: fetch-model
+          image: docker.io/vllm/vllm-openai:v0.35.0
+          command: ["python3", "-c"]
+          args:
+            - |
+              import os
+              from huggingface_hub import snapshot_download
+              d = "/models/Qwen3-32B-FP8"
+              if not os.path.exists(d + "/.complete"):
+                  snapshot_download("Qwen/Qwen3-32B-FP8", local_dir=d, max_workers=8)
+                  open(d + "/.complete", "w").close()
+              print("model ready")
+          volumeMounts:
+            - { name: models, mountPath: /models }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { cpu: "4", memory: 8Gi }
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-openai:v0.35.0
+          args:
+            - --model=/models/Qwen3-32B-FP8
+            - --served-model-name=qwen3-32b
+            - --host=0.0.0.0
+            - --port=8000
+            - --max-model-len=40960          # Qwen3's native context
+            - --gpu-memory-utilization=0.90
+            - --max-num-seqs=16
+            - --enable-prefix-caching
+            - --enable-auto-tool-choice
+            - --tool-call-parser=hermes
+            - --reasoning-parser=qwen3
+          ports: [{ containerPort: 8000, name: http }]
+          volumeMounts:
+            - { name: models, mountPath: /models }
+            - { name: shm, mountPath: /dev/shm }
+          resources:
+            requests: { cpu: "2", memory: 16Gi }
+            limits:
+              cpu: "8"
+              memory: 48Gi
+              volcano.sh/vgpu-number: "1"
+              volcano.sh/vgpu-memory: "100"   # GB of the 141 GB H200
+              volcano.sh/vgpu-cores: "60"     # % of SMs; leaves room for other teams
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+      volumes:
+        - name: models
+          persistentVolumeClaim: { claimName: ade-models }
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 8Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ade-llm
+  namespace: ade
+spec:
+  selector: { app: ade-llm }
+  ports:
+    - { port: 8000, targetPort: 8000, name: http }
+---
+# Only ADE's control plane may call the model; code sent to it stays inside the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ade-llm-only-from-ade-server
+  namespace: ade
+spec:
+  podSelector:
+    matchLabels: { app: ade-llm }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: ade-server }
+      ports:
+        - { port: 8000, protocol: TCP }

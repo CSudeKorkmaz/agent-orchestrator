@@ -1,0 +1,10 @@
+{
+  "name": "ade-monorepo",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "pnpm --filter ade-desktop tauri dev",
+    "build:desktop": "pnpm --filter ade-desktop tauri build",
+    "typecheck": "pnpm --filter ade-desktop typecheck"
+  }
+}
