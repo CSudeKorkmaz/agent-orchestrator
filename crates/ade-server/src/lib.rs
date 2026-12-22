@@ -11,6 +11,7 @@ pub mod issues;
 pub mod localfs;
 pub mod preview;
 pub mod pty;
+pub mod repo;
 pub mod runs;
 pub mod worktree;
 
@@ -32,7 +33,7 @@ pub fn build_app(cfg: config::ServerConfig, db: db::Db) -> anyhow::Result<axum::
         cfg.max_tokens,
     );
     runs.recover();
-    let ptys = Arc::new(pty::PtyManager::new(cfg.local));
+    let ptys = Arc::new(pty::PtyManager::new(cfg.local, cfg.data_dir.join("terminals")));
     let agents = agents::Agents::new(db.clone(), runs.clone(), ptys.clone(), worktrees.clone(), cfg.local);
     let state = api::AppState {
         db,
@@ -95,8 +96,8 @@ pub async fn start_local(data_dir: PathBuf) -> anyhow::Result<LocalServer> {
 /// "My workspace" that works directly in that folder.
 async fn ensure_home(db: &db::Db, dir: &std::path::Path, user: uuid::Uuid) -> anyhow::Result<()> {
     use ade_agent::checkpoint::git;
-    let path = dir.to_string_lossy().into_owned();
-    if db.projects()?.iter().any(|p| p.repo_url == path) {
+    let canon = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    if db.projects()?.iter().any(|p| canon(std::path::Path::new(&p.repo_url)) == canon(dir)) {
         return Ok(());
     }
     std::fs::create_dir_all(dir)?;
@@ -121,6 +122,7 @@ pub fn register_folder(
     user: uuid::Uuid,
     in_place: Option<&str>,
 ) -> anyhow::Result<(ade_protocol::Project, Option<ade_protocol::Workspace>)> {
+    let dir = &dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     let path = dir.to_string_lossy().into_owned();
     let branch = std::fs::read_to_string(dir.join(".git").join("HEAD"))
         .ok()

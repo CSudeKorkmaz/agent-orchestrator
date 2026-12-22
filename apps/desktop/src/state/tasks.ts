@@ -1,3 +1,4 @@
+import { writeWsPrefs } from "./wsprefs";
 import { api } from "../api/client";
 import type { Issue } from "../api/protocol";
 import { getSettings } from "./settings";
@@ -8,7 +9,7 @@ async function launch(wid: string, prompt: string, model: string): Promise<strin
   const st = getSettings();
   if (model.startsWith("cli:")) {
     const agent = model.slice(4);
-    localStorage.setItem(`ade.ws.${wid}`, JSON.stringify({ agent, mode: st.mode, yolo: st.yolo }));
+    writeWsPrefs(wid, { agent, mode: st.mode, yolo: st.yolo });
     if (st.mode === "terminal") return (await api.startAgentTerminal(wid, agent, st.yolo, { prompt })).run_id;
   }
   return (await api.createRun(wid, prompt, model, st.yolo)).id;
@@ -52,14 +53,14 @@ export async function startTask(
 ): Promise<Tab> {
   const name = o.name.trim() || slugify(o.prompt) || "gorev";
   if (o.models.length === 1) {
-    const wid = o.workspaceId ?? (await api.createWorkspace(o.projectId, name, o.base)).id;
+    const wid = o.workspaceId ?? (await api.createWorkspace(o.projectId, name, o.base, getSettings().branchPrefix)).id;
     const runId = await launch(wid, o.prompt, o.models[0]);
     await Promise.all([s.reloadProjects(), s.refresh()]);
     return s.local ? { kind: "workspace", workspaceId: wid } : { kind: "run", runId };
   }
   const entries: Race["entries"] = [];
   for (const m of o.models) {
-    const w = await api.createWorkspace(o.projectId, `${name}-${slugify(m, 16)}`, o.base);
+    const w = await api.createWorkspace(o.projectId, `${name}-${slugify(m, 16)}`, o.base, getSettings().branchPrefix);
     const runId = await launch(w.id, o.prompt, m);
     entries.push({ workspaceId: w.id, runId, model: m });
   }

@@ -18,6 +18,11 @@ pub struct WorktreeManager {
     local: bool,
     root: Option<PathBuf>,
     locks: Mutex<HashMap<Uuid, Arc<tokio::sync::Mutex<()>>>>,
+    /// Held while a worktree and its database row are added or removed together,
+    /// so the worktree scan never sees one without the other.
+    pub registry: tokio::sync::Mutex<()>,
+    /// One scan at a time: two would both add the same worktree.
+    pub scanning: tokio::sync::Mutex<()>,
 }
 
 /// Lowercase ASCII slug for folder and branch names.
@@ -45,7 +50,7 @@ pub fn slug(s: &str) -> String {
 
 impl WorktreeManager {
     pub fn new(data_dir: &Path, local: bool, root: Option<PathBuf>) -> Self {
-        Self { data_dir: data_dir.into(), local, root, locks: Mutex::default() }
+        Self { data_dir: data_dir.into(), local, root, locks: Mutex::default(), registry: Default::default(), scanning: Default::default() }
     }
 
     /// The repository worktrees are added to: the user's own clone (local mode,
@@ -112,6 +117,37 @@ impl WorktreeManager {
         Ok((head, "fast-forward"))
     }
 
+    /// Local repositories: every git worktree of the repo (`git worktree list`),
+    /// as (path, branch); branch is None when detached. None for other projects.
+    pub async fn scan(&self, p: &Project) -> Option<Vec<(PathBuf, Option<String>)>> {
+        let repo = self.local_repo(p)?;
+        let out = git(&repo, &["worktree", "list", "--porcelain"], None).await.ok()?;
+        let mut v = Vec::new();
+        for block in out.split("\n\n") {
+            let mut path = None;
+            let mut branch = None;
+            let mut skip = false;
+            for line in block.lines() {
+                if let Some(x) = line.strip_prefix("worktree ") {
+                    path = Some(PathBuf::from(x));
+                } else if let Some(x) = line.strip_prefix("branch ") {
+                    branch = Some(x.trim_start_matches("refs/heads/").to_string());
+                } else if line == "bare" || line.starts_with("prunable") {
+                    skip = true;
+                }
+            }
+            if let (Some(p), false) = (path, skip) {
+                v.push((p, branch));
+            }
+        }
+        Some(v)
+    }
+
+    /// Where ADE puts the worktrees it creates (those are registered by ADE itself).
+    pub fn own_root(&self) -> PathBuf {
+        self.root.clone().unwrap_or_else(|| self.data_dir.clone()).join("worktrees")
+    }
+
     fn local_repo(&self, p: &Project) -> Option<PathBuf> {
         if !self.local {
             return None;
@@ -150,6 +186,11 @@ impl WorktreeManager {
 
     /// Create `worktrees/<ws>` on a fresh branch `ade/<short-id>` from `origin/<base>`.
     pub async fn create(&self, p: &Project, ws: Uuid, base: &str, name: Option<&str>) -> anyhow::Result<(PathBuf, String)> {
+        self.create_prefixed(p, ws, base, name, None).await
+    }
+
+    /// Like `create`; `prefix` ("feature", "ali") puts the branch under `prefix/`.
+    pub async fn create_prefixed(&self, p: &Project, ws: Uuid, base: &str, name: Option<&str>, prefix: Option<&str>) -> anyhow::Result<(PathBuf, String)> {
         if base.is_empty() || base.starts_with('-') || base.contains("..") || base.contains(char::is_whitespace) {
             bail!("invalid base branch");
         }
@@ -174,7 +215,11 @@ impl WorktreeManager {
                 }
                 r
             };
-            let s = slug(name.unwrap_or("workspace"));
+            let pre = prefix.map(|x| x.split('/').map(slug).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("/")).filter(|x| !x.is_empty());
+            let s = match pre {
+                Some(pre) => format!("{pre}/{}", slug(name.unwrap_or("workspace"))),
+                None => slug(name.unwrap_or("workspace")),
+            };
             let mut branch = s.clone();
             let mut n = 2;
             while git(&repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")], None).await.is_ok() {
@@ -182,9 +227,10 @@ impl WorktreeManager {
                 n += 1;
             }
             let root = self.root.clone().unwrap_or_else(|| self.data_dir.clone());
-            let mut path = root.join("worktrees").join(slug(&p.name)).join(&branch);
+            let dir = branch.replace('/', "-");
+            let mut path = root.join("worktrees").join(slug(&p.name)).join(&dir);
             while path.exists() {
-                path = root.join("worktrees").join(slug(&p.name)).join(format!("{branch}-{}", &ws.simple().to_string()[..4]));
+                path = root.join("worktrees").join(slug(&p.name)).join(format!("{dir}-{}", &ws.simple().to_string()[..4]));
             }
             std::fs::create_dir_all(path.parent().unwrap())?;
             git(&repo, &["worktree", "add", "--quiet", "-b", &branch, path.to_str().unwrap(), &start], None).await?;
@@ -234,6 +280,29 @@ impl WorktreeManager {
             git(&cache, &["worktree", "add", "--quiet", path.to_str().unwrap(), branch], None).await?;
         }
         Ok(())
+    }
+
+    /// What deleting this worktree would destroy: (uncommitted files, commits
+    /// that no other branch or remote has).
+    pub async fn loss(&self, p: &Project, path: &Path, branch: &str) -> anyhow::Result<(usize, usize)> {
+        if self.is_main_folder(p, path) {
+            return Ok((0, 0)); // never touched on disk
+        }
+        let here = path.exists();
+        let dirty = if here {
+            git(path, &["status", "--porcelain", "--untracked-files=all"], None).await?.lines().count()
+        } else {
+            0
+        };
+        let repo = self.repo_dir(p);
+        let dir = if here { path } else { repo.as_path() };
+        let tip = if here { "HEAD".to_string() } else { format!("refs/heads/{branch}") };
+        if !here && git(dir, &["rev-parse", "--verify", "--quiet", &tip], None).await.is_err() {
+            return Ok((dirty, 0));
+        }
+        let ex = format!("--exclude={branch}");
+        let n = git(dir, &["rev-list", "--count", &tip, "--not", &ex, "--branches", "--remotes"], None).await?;
+        Ok((dirty, n.trim().parse().unwrap_or(0)))
     }
 
     pub async fn remove(&self, p: &Project, ws: Uuid, path: &Path, branch: &str) -> anyhow::Result<()> {

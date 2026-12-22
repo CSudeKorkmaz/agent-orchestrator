@@ -1,8 +1,6 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type {
-  AgentInfo, AgentTerminal, Bot, DirListing, AdminUser, AiTextResponse, AuditEntry, Checkpoint, DesignPick, DiffResponse, IssueList, IssuedKey, MergeResponse,
-  ModelInfo, Project, PushResponse, Run,
-  RunEvent, RunListItem, Stats, UpdateProject, UsageRow, User, Workspace,
+  AgentInfo, AgentTerminal, Bot, DirListing, AdminUser, AiTextResponse, AuditEntry, Checkpoint, DesignPick, DiffResponse, IssueList, IssuedKey, MergeResponse, ModelInfo, Project, PushResponse, Run, RunEvent, RunListItem, TreeEntry, FileContent, AgentOverride, EditorInfo, ScmState, Check, TestRun, Stats, UpdateProject, UsageRow, User, Workspace, DeleteLoss, GitCommit, SearchResult,
 } from "./protocol";
 
 // Inside Tauri, all HTTP goes through the Rust core, which holds the session
@@ -67,10 +65,26 @@ export const auth = {
 export const api = {
   models: () => call<ModelInfo[]>("GET", "/v1/models"),
   projects: () => call<Project[]>("GET", "/v1/projects"),
-  workspaces: (pid: string) => call<Workspace[]>("GET", `/v1/projects/${pid}/workspaces`),
-  createWorkspace: (pid: string, name: string, base_branch?: string) =>
-    call<Workspace>("POST", `/v1/projects/${pid}/workspaces`, { name, base_branch: base_branch || null }),
-  deleteWorkspace: (wid: string) => call<null>("DELETE", `/v1/workspaces/${wid}`),
+  workspaces: (pid: string, scan = true) => call<Workspace[]>("GET", `/v1/projects/${pid}/workspaces?scan=${scan}`),
+  createWorkspace: (pid: string, name: string, base_branch?: string, branch_prefix?: string) =>
+    call<Workspace>("POST", `/v1/projects/${pid}/workspaces`, { name, base_branch: base_branch || null, branch_prefix: branch_prefix || null }),
+  agentSettings: (id: string) => call<AgentOverride>("GET", `/v1/agents/${id}/settings`),
+  setAgentSettings: (id: string, o: AgentOverride) => call<AgentOverride>("PUT", `/v1/agents/${id}/settings`, o),
+  editors: () => call<EditorInfo[]>("GET", "/v1/editors"),
+  openIn: (editor: string, t: { workspace_id?: string; project_id?: string; file?: string }) => call<null>("POST", "/v1/open-in", { editor, ...t }),
+  deleteWorkspace: (wid: string, discard = false) => call<null>("DELETE", `/v1/workspaces/${wid}?discard=${discard}`),
+  deleteLoss: (wid: string) => call<DeleteLoss>("GET", `/v1/workspaces/${wid}/loss`),
+  git: (wid: string, a: { action: "stage" | "unstage" | "discard"; paths?: string[] } | { action: "fetch" } | { action: "pull"; mode?: "ff" | "merge" | "rebase" }) =>
+    call<{ message: string }>("POST", `/v1/workspaces/${wid}/git`, a),
+  log: (wid: string, skip = 0) => call<GitCommit[]>("GET", `/v1/workspaces/${wid}/log?skip=${skip}`),
+  commitDiff: (wid: string, sha: string) => call<DiffResponse>("GET", `/v1/workspaces/${wid}/commits/${sha}`),
+  fileDiff: (wid: string, path: string, staged: boolean) => call<DiffResponse>("GET", `/v1/workspaces/${wid}/file-diff?path=${encodeURIComponent(path)}&staged=${staged}`),
+  saveFile: (wid: string, path: string, content: string, version: string | null) => call<{ version: string }>("POST", `/v1/workspaces/${wid}/save`, { path, content, version }),
+  fsOp: (wid: string, op: { op: "new_file" | "new_folder"; path: string } | { op: "rename"; path: string; to: string } | { op: "delete"; path: string; permanent?: boolean }) =>
+    call<null>("POST", `/v1/workspaces/${wid}/fs`, op),
+  search: (wid: string, q: string, o: { regex: boolean; case: boolean }) =>
+    call<SearchResult>("GET", `/v1/workspaces/${wid}/search?q=${encodeURIComponent(q)}&regex=${o.regex}&case=${o.case}`),
+  closeShell: (wid: string, kind: string, force = false) => call<null>("DELETE", `/v1/workspaces/${wid}/pty?kind=${encodeURIComponent(kind)}&force=${force}`),
   archive: (wid: string) => call<Workspace>("POST", `/v1/workspaces/${wid}/archive`),
   unarchive: (wid: string) => call<Workspace>("POST", `/v1/workspaces/${wid}/unarchive`),
   merge: (wid: string) => call<MergeResponse>("POST", `/v1/workspaces/${wid}/merge`),
@@ -90,16 +104,24 @@ export const api = {
   info: () => call<{ local: boolean; version: string; projects_dir: string | null }>("GET", "/v1/info"),
   bots: () => call<Bot[]>("GET", "/v1/bots"),
   createBot: (b: { name: string; identity: string; agent: string; host?: string; project_id: string | null }) => call<Bot>("POST", "/v1/bots", b),
-  deleteBot: (id: string) => call<void>("DELETE", `/v1/bots/${id}`),
+  deleteBot: (id: string, discard = false) => call<void>("DELETE", `/v1/bots/${id}?discard=${discard}`),
   fsList: (path?: string) => call<DirListing>("GET", `/v1/fs/list${path ? `?path=${encodeURIComponent(path)}` : ""}`),
   cloneProject: (url: string, parent: string, folder?: string) => call<Project>("POST", "/v1/projects/clone", { url, parent, folder: folder || null }),
   createLocalProject: (name: string, parent: string) => call<Project>("POST", "/v1/projects/create", { name, parent }),
+  renameWorkspace: (id: string, name: string) => call<Workspace>("PATCH", `/v1/workspaces/${id}`, { name }),
+  updateBot: (id: string, u: { name?: string; identity?: string; agent?: string }) => call<Bot>("PATCH", `/v1/bots/${id}`, u),
+  reveal: (t: { workspace_id?: string; project_id?: string }) => call<null>("POST", "/v1/reveal", t),
+  tree: (id: string, path = "") => call<TreeEntry[]>("GET", `/v1/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
+  readFile: (id: string, path: string) => call<FileContent>("GET", `/v1/workspaces/${id}/file?path=${encodeURIComponent(path)}`),
+  scm: (id: string) => call<ScmState>("GET", `/v1/workspaces/${id}/scm`),
+  checks: (id: string) => call<Check[]>("GET", `/v1/workspaces/${id}/checks`),
+  runTests: (id: string) => call<TestRun>("POST", `/v1/workspaces/${id}/checks/test`),
   removeProject: (id: string) => call<void>("POST", `/v1/projects/${id}/remove`),
   agents: (refresh = false) => call<AgentInfo[]>("GET", `/v1/agents?refresh=${refresh}`),
   agentTerminals: () => call<AgentTerminal[]>("GET", "/v1/agent-terminals"),
   agentTerminal: (wid: string) => call<AgentTerminal | null>("GET", `/v1/workspaces/${wid}/agent-terminal`),
-  startAgentTerminal: (wid: string, agent: string, yolo: boolean, opts: { fresh?: boolean; prompt?: string } = {}) =>
-    call<AgentTerminal>("POST", `/v1/workspaces/${wid}/agent-terminal`, { agent, yolo, fresh: !!opts.fresh, prompt: opts.prompt ?? null }),
+  startAgentTerminal: (wid: string, agent: string, yolo: boolean, opts: { fresh?: boolean; resume?: boolean; prompt?: string } = {}) =>
+    call<AgentTerminal>("POST", `/v1/workspaces/${wid}/agent-terminal`, { agent, yolo, fresh: !!opts.fresh, resume: !!opts.resume, prompt: opts.prompt ?? null }),
   stopAgentTerminal: (wid: string) => call<null>("DELETE", `/v1/workspaces/${wid}/agent-terminal`),
   run: (rid: string) => call<Run>("GET", `/v1/runs/${rid}`),
   followUp: (rid: string, text: string) => call<Run>("POST", `/v1/runs/${rid}/messages`, { text }),
@@ -112,7 +134,7 @@ export const api = {
     call<null>("POST", `/v1/approvals/${aid}`, { approved, note: note || null }),
   allRuns: () => call<RunListItem[]>("GET", "/v1/runs"),
   stats: () => call<Stats>("GET", "/v1/stats"),
-  commit: (wid: string, message: string) => call<{ commit: string }>("POST", `/v1/workspaces/${wid}/commit`, { message }),
+  commit: (wid: string, message: string, stagedOnly = false) => call<{ commit: string }>("POST", `/v1/workspaces/${wid}/commit`, { message, staged_only: stagedOnly }),
   createProject: (p: {
     name: string; repo_url: string; default_branch?: string; test_command?: string | null; allow_external_llm: boolean;
     approval_mode: string; allow_direct_merge?: boolean; issue_tracker?: string;

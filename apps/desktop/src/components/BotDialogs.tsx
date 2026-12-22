@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { DirListing, Project } from "../api/protocol";
 import { getSettings } from "../state/settings";
 import { useStore } from "../state/store";
+import { writeWsPrefs } from "../state/wsprefs";
 import { Icon } from "./icons";
 
 const homeDir = (p: string) => p.replace(/^\/home\/[^/]+|^\/Users\/[^/]+/, "~");
@@ -72,7 +73,7 @@ export function NewBotDialog() {
     setErr(null);
     try {
       const b = await api.createBot({ name: name.trim(), identity, agent, host: "local", project_id: projectId });
-      localStorage.setItem(`ade.ws.${b.workspace_id}`, JSON.stringify({ agent, mode: getSettings().mode, yolo: getSettings().yolo }));
+      writeWsPrefs(b.workspace_id, { agent, mode: getSettings().mode, yolo: getSettings().yolo });
       await s.reloadProjects();
       s.setDialog(null);
       s.setView("workspaces");
@@ -319,6 +320,165 @@ function CreateStep({ onDone }: { onDone: (p: Project) => void }) {
   );
 }
 
+/** Copies text and reports it (clipboard may be unavailable in some webviews). */
+export async function copyText(t: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+}
+
+export function ProjectSettingsDialog({ projectId, inline }: { projectId: string; inline?: boolean }) {
+  const s = useStore();
+  const p = s.projectById(projectId);
+  const [saved, setSaved] = useState(false);
+  const [name, setName] = useState(p?.name ?? "");
+  const [branch, setBranch] = useState(p?.default_branch ?? "");
+  const [test, setTest] = useState(p?.test_command ?? "");
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!p) return null;
+  const all = s.workspaces[p.id] ?? [];
+  const worktrees = all.filter((w) => w.path !== p.repo_url).length;
+  const bots = s.bots.filter((b) => b.project_id === p.id);
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.updateProject(p.id, { name: name.trim(), default_branch: branch.trim(), test_command: test.trim() });
+      await s.reloadProjects();
+      if (inline) { setSaved(true); setTimeout(() => setSaved(false), 1800); } else s.setDialog(null);
+    } catch (e) { setErr(String(e)); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    setErr(null);
+    try {
+      await api.removeProject(p.id);
+      for (const w of all) s.close(`ws:${w.id}`);
+      await s.reloadProjects();
+      if (!inline) s.setDialog(null);
+    } catch (e) { setErr(String(e)); }
+  };
+  return (
+    <div className={inline ? "set-card" : "modal"}>
+      {!inline && (
+        <div className="modal-head">
+          <h2>Proje ayarları</h2>
+          <span className="grow" />
+          <button className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        </div>
+      )}
+      <div className="muted mono tiny ellipsis" title={p.repo_url}>{homeDir(p.repo_url)}</div>
+      <label>Ad <input value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <div className="bot-grid">
+        <label>Ana branch <input className="mono" value={branch} onChange={(e) => setBranch(e.target.value)} /></label>
+        <label>Test komutu <input className="mono" value={test} placeholder="örn. npm test" onChange={(e) => setTest(e.target.value)} /></label>
+      </div>
+      <div className="muted tiny">Yeni workspace'ler ana branch'ten açılır; birleştirme de ona yapılır.</div>
+      {err && <div className="err">{err}</div>}
+      <div className="row">
+        <span className="grow" />
+        {saved && <span className="muted tiny">Kaydedildi</span>}
+        {!inline && <button className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>}
+        <button className="btn primary" disabled={busy || !name.trim() || !branch.trim()} onClick={save}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
+      </div>
+      <div className="danger-zone">
+        <div className="grow">
+          <b>Projeyi ADE'den kaldır</b>
+          <div className="muted tiny">
+            Klasör{worktrees ? `, ${worktrees} worktree` : ""} ve branch'ler diskte kalır; ADE yalnızca unutur.
+            {bots.length > 0 && <> Önce bu projedeki botları silin: {bots.map((b) => b.name).join(", ")}.</>}
+          </div>
+        </div>
+        {confirm
+          ? <button className="btn sm danger" onClick={remove}>Evet, kaldır</button>
+          : <button className="btn sm" disabled={bots.length > 0} onClick={() => setConfirm(true)}>Kaldır…</button>}
+      </div>
+    </div>
+  );
+}
+
+export function RenameWorkspaceDialog({ workspaceId }: { workspaceId: string }) {
+  const s = useStore();
+  const w = s.workspaceById(workspaceId);
+  const [name, setName] = useState(w?.name ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  if (!w) return null;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    try { await api.renameWorkspace(w.id, name.trim()); await s.reloadProjects(); s.setDialog(null); } catch (x) { setErr(String(x)); }
+  };
+  return (
+    <form className="modal" onSubmit={save}>
+      <div className="modal-head">
+        <h2>Workspace ayrıntıları</h2>
+        <span className="grow" />
+        <button type="button" className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+      </div>
+      <label>Ad <input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+      <div className="muted tiny">Branch: <span className="mono">{w.branch}</span> · Klasör: <span className="mono">{homeDir(w.path)}</span></div>
+      <div className="muted tiny">Ad yalnızca ADE'de görünür; branch adı değişmez.</div>
+      {err && <div className="err">{err}</div>}
+      <div className="row">
+        <span className="grow" />
+        <button type="button" className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>
+        <button className="btn primary" disabled={!name.trim()}>Kaydet</button>
+      </div>
+    </form>
+  );
+}
+
+export function EditBotDialog({ botId }: { botId: string }) {
+  const s = useStore();
+  const b = s.bots.find((x) => x.id === botId);
+  const [name, setName] = useState(b?.name ?? "");
+  const [identity, setIdentity] = useState(b?.identity ?? "");
+  const [agent, setAgent] = useState(b?.agent ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  if (!b) return null;
+  const installed = s.agents.filter((a) => a.installed || a.id === b.agent);
+  const project = b.project_id ? s.projectById(b.project_id) : null;
+  const save = async () => {
+    setErr(null);
+    try {
+      await api.updateBot(b.id, { name: name.trim(), identity, agent });
+      if (agent !== b.agent) {
+        writeWsPrefs(b.workspace_id, { agent });
+      }
+      await s.reloadProjects();
+      s.setDialog(null);
+    } catch (e) { setErr(String(e)); }
+  };
+  return (
+    <div className="modal bot-modal">
+      <div className="modal-head">
+        <h2>Botu düzenle</h2>
+        <span className="grow" />
+        <button className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+      </div>
+      <div className="bot-top">
+        <div className="bot-avatar">{(name.trim()[0] ?? "?").toUpperCase()}</div>
+        <label className="grow">Ad <input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
+      </div>
+      <label>Kimlik <textarea rows={4} value={identity} maxLength={4000} onChange={(e) => setIdentity(e.target.value)} /></label>
+      <div className="bot-grid">
+        <label>Ajan
+          <select value={agent} onChange={(e) => setAgent(e.target.value)}>
+            {installed.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? "" : " (kurulu değil)"}</option>)}
+          </select>
+        </label>
+        <label>Proje <input disabled value={project ? project.name : "Yok (bağımsız)"} /></label>
+      </div>
+      <div className="muted tiny">Kimlik değişikliği yeni sohbetlerde geçerli olur. Projeyi değiştirmek için bu projeye bağlı yeni bir bot açın.</div>
+      {err && <div className="err">{err}</div>}
+      <div className="row">
+        <span className="grow" />
+        <button className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>
+        <button className="btn primary" disabled={!name.trim() || !agent} onClick={save}>Kaydet</button>
+      </div>
+    </div>
+  );
+}
+
 export function ManageProjectsDialog() {
   const s = useStore();
   const [err, setErr] = useState<string | null>(null);
@@ -344,6 +504,7 @@ export function ManageProjectsDialog() {
                 <div><b>{p.name}</b> <span className="muted tiny">· {p.default_branch} · {ws} workspace{bots ? ` · ${bots} bot` : ""}</span></div>
                 <div className="muted mono tiny ellipsis">{homeDir(p.repo_url)}</div>
               </div>
+              <button className="link tiny" onClick={() => s.setDialog({ kind: "projectSettings", projectId: p.id })}>Ayarlar</button>
               {confirm === p.id ? (
                 <button className="btn sm danger" onClick={async () => {
                   setErr(null);

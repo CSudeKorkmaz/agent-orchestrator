@@ -89,7 +89,8 @@ function Preview({ workspace }: { workspace: Workspace }) {
   );
 }
 
-function Changes({ workspace }: { workspace: Workspace }) {
+/** `branchOnly`: uncommitted files and committing are shown elsewhere. `version` changes when git state did. */
+export function Changes({ workspace, branchOnly, version, pushResult }: { workspace: Workspace; branchOnly?: boolean; version?: number; pushResult?: PushResponse | null }) {
   const s = useStore();
   const project = s.projectById(workspace.project_id);
   const [local, setLocal] = useState<DiffResponse | null>(null);
@@ -99,7 +100,8 @@ function Changes({ workspace }: { workspace: Workspace }) {
   const [merged, setMerged] = useState<MergeResponse | null>(null);
   const [confirmMerge, setConfirmMerge] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pushed, setPushed] = useState<PushResponse | null>(null);
+  const [ownPush, setPushed] = useState<PushResponse | null>(null);
+  const pushed = ownPush ?? pushResult ?? null;
   const [pr, setPr] = useState<AiTextResponse | null>(null);
   const models = s.modelsFor(project);
   const [model, setModel] = useState("");
@@ -112,7 +114,7 @@ function Changes({ workspace }: { workspace: Workspace }) {
     api.diff(workspace.id, "uncommitted").then(setLocal).catch((e) => setNote({ ok: false, text: String(e) }));
     api.diff(workspace.id, "branch").then(setBranch).catch(() => setBranch(null));
   }, [workspace.id]);
-  useEffect(load, [load, sig]);
+  useEffect(load, [load, sig, version]);
 
   const act = async (kind: NonNullable<typeof busy>, f: () => Promise<void>) => {
     setBusy(kind);
@@ -153,7 +155,7 @@ function Changes({ workspace }: { workspace: Workspace }) {
   const adds = bf.reduce((a, f) => a + f.additions, 0);
   const dels = bf.reduce((a, f) => a + f.deletions, 0);
   const aiLines = branch ? Object.values(branch.ai_lines).reduce((a, v) => a + v.length, 0) : 0;
-  const stage: "clean" | "commit" | "push" | "pr" = lf.length > 0 ? "commit" : bf.length === 0 ? "clean" : pushed ? "pr" : "push";
+  const stage: "clean" | "commit" | "push" | "pr" = lf.length > 0 && !branchOnly ? "commit" : bf.length === 0 ? "clean" : pushed ? "pr" : "push";
 
   return (
     <div className="changes">
@@ -177,9 +179,9 @@ function Changes({ workspace }: { workspace: Workspace }) {
         </button>
       )}
 
-      {stage === "clean" && <div className="empty sm">Henüz değişiklik yok. Ajan dosya değiştirdikçe burada görünür.</div>}
+      {stage === "clean" && !branchOnly && <div className="empty sm">Henüz değişiklik yok. Ajan dosya değiştirdikçe burada görünür.</div>}
 
-      {lf.length > 0 && (
+      {lf.length > 0 && !branchOnly && (
         <>
           <div className="sub-head">Commit edilmemiş · {lf.length} dosya</div>
           <div className="files">
@@ -207,7 +209,7 @@ function Changes({ workspace }: { workspace: Workspace }) {
         </>
       )}
 
-      {stage === "push" && (
+      {stage === "push" && !branchOnly && (
         <div className="git-step">
           <div className="muted tiny">Tüm değişiklikler commit edildi. Branch'i projenin deposuna gönderin; ana branch'e asla doğrudan gönderilmez.</div>
           <button className="btn primary sm full" disabled={busy !== null || busyRun} onClick={push}>
@@ -264,7 +266,7 @@ function Changes({ workspace }: { workspace: Workspace }) {
         </div>
       )}
 
-      {models.length > 1 && (busy === null) && (lf.length > 0 || stage === "pr") && (
+      {models.length > 1 && (busy === null) && ((lf.length > 0 && !branchOnly) || stage === "pr") && (
         <label className="tiny muted row">Yazım modeli
           <select className="model-select" value={model} onChange={(e) => setModel(e.target.value)}>
             {models.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
@@ -291,7 +293,7 @@ const BUSY = ["queued", "planning", "executing", "checkpointing"];
  * Turn log of the workspace: every checkpoint the agents took (before and
  * after each turn), what each one changed, and a one-click way back to it.
  */
-function History({ workspace }: { workspace: Workspace }) {
+export function History({ workspace }: { workspace: Workspace }) {
   const s = useStore();
   const runs = s.runs.filter((r) => r.workspace_id === workspace.id);
   const [cps, setCps] = useState<Record<string, Checkpoint[]>>({});

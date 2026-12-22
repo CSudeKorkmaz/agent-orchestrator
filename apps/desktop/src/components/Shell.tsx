@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { fmtTokens, runTitle, tabKey, useStore } from "../state/store";
+import { useEffect, useRef, useState } from "react";
+import { stepZoom } from "../state/settings";
+import { closeCurrentTab, fmtTokens, runTitle, tabKey, useStore } from "../state/store";
 import type { Tab } from "../state/store";
 import AdminView from "./AdminView";
 import ChatView from "./ChatView";
@@ -16,16 +17,27 @@ import TasksView from "./TasksView";
 import ActivityView, { AutomationsView } from "./ActivityView";
 import Rail from "./Rail";
 import SettingsDialog from "./SettingsDialog";
+import Notifier from "./Notifier";
 import WorkspaceView from "./WorkspaceView";
 import { workspaceStatus } from "./Sidebar";
 
 export default function Shell({ onLogout }: { onLogout: () => void }) {
   const s = useStore();
   const [palette, setPalette] = useState(false);
+  const live = useRef(s);
+  live.current = s;
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
+      const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+      const inTerm = !!(e.target as HTMLElement | null)?.closest?.(".xterm");
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }
+      if (mod && !e.shiftKey && !inTerm && e.key.toLowerCase() === "p") { e.preventDefault(); setPalette(true); }
+      // In a terminal Ctrl+W deletes a word; Ctrl+Shift+W closes there too.
+      if (mod && e.key.toLowerCase() === "w" && (!inTerm || e.shiftKey)) { e.preventDefault(); closeCurrentTab(live.current); }
+      if (mod && (e.key === "+" || e.key === "=")) { e.preventDefault(); stepZoom(1); }
+      if (mod && !inTerm && e.key === "-") { e.preventDefault(); stepZoom(-1); }
+      if (mod && !e.shiftKey && e.key === "0") { e.preventDefault(); stepZoom(0); }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "n") { e.preventDefault(); s.setDialog({ kind: "newTask" }); }
       if ((e.ctrlKey || e.metaKey) && e.key === ",") { e.preventDefault(); s.setSettingsOpen(true); }
       if (s.local && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "b" && !(e.target as HTMLElement | null)?.closest?.(".xterm")) { e.preventDefault(); s.setDialog({ kind: "newBot" }); }
@@ -77,6 +89,7 @@ export default function Shell({ onLogout }: { onLogout: () => void }) {
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       <Dialogs />
       <SettingsDialog />
+      <Notifier />
     </div>
   );
 }

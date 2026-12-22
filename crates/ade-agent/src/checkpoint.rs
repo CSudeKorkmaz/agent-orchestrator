@@ -9,7 +9,9 @@ use uuid::Uuid;
 
 pub async fn git(root: &Path, args: &[&str], index: Option<&Path>) -> anyhow::Result<String> {
     let mut cmd = tokio::process::Command::new("git");
-    cmd.args(args)
+    // Paths as they are, not escaped ("çalışma.txt", not "\303\247…").
+    cmd.args(["-c", "core.quotepath=off"])
+        .args(args)
         .current_dir(root)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_AUTHOR_NAME", "ADE Agent")
@@ -149,7 +151,9 @@ pub fn hunk_new_range(h: &str) -> Option<(u32, u32)> {
 pub async fn push(root: &Path, remote: &str, branch: &str) -> anyhow::Result<String> {
     let refspec = format!("HEAD:refs/heads/{branch}");
     let out = tokio::process::Command::new("git")
-        .args(["push", "--porcelain", remote, &refspec])
+        // A named remote becomes the branch's upstream, so pull and ahead/behind work afterwards.
+        .args(if remote == "origin" { &["push", "--porcelain", "-u"][..] } else { &["push", "--porcelain"][..] })
+        .args([remote, &refspec])
         .current_dir(root)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
@@ -204,6 +208,11 @@ pub async fn list_files(root: &Path) -> anyhow::Result<Vec<String>> {
 /// Commit every change in the worktree on its own branch.
 pub async fn commit_all(root: &Path, message: &str, author: &str) -> anyhow::Result<String> {
     git(root, &["add", "-A"], None).await?;
+    commit_staged(root, message, author).await
+}
+
+/// Commit what is staged, leaving other changes in the working tree.
+pub async fn commit_staged(root: &Path, message: &str, author: &str) -> anyhow::Result<String> {
     if git(root, &["diff", "--cached", "--quiet"], None).await.is_ok() {
         bail!("nothing to commit");
     }

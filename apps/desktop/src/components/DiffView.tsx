@@ -4,6 +4,9 @@ import type { DiffResponse } from "../api/protocol";
 import { TERMINAL } from "../api/protocol";
 import type { ReviewNote } from "../state/store";
 import { useStore } from "../state/store";
+import { useSettings } from "../state/settings";
+import { SplitToggle, pairRows } from "./PlainDiff";
+import type { Pair } from "./PlainDiff";
 import { Icon } from "./icons";
 
 // ───────────────────────────── parsing ─────────────────────────────
@@ -52,6 +55,7 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
   const s = useStore();
   const ws = s.workspaceById(workspaceId);
   const project = ws ? s.projectById(ws.project_id) : undefined;
+  const split = useSettings().diffSplit;
   const [scope, setScope] = useState<"branch" | "uncommitted">("branch");
   const [d, setD] = useState<DiffResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -159,6 +163,7 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
         <span className="mono tiny muted"><Icon name="branch" size={11} /> {ws.branch} → {ws.base_branch}</span>
         {aiCount > 0 && <span className="chip ai-chip" title="Ajanın yazdığı ve sonradan elle değiştirilmemiş satırlar"><span className="ai-swatch" /> {aiCount} satır ajandan</span>}
         <span className="grow" />
+        <SplitToggle />
         <button className="ibtn" title="Önceki değişiklik (Shift+F7)" onClick={() => jump(-1)}><Icon name="chevronUp" size={15} /></button>
         <button className="ibtn" title="Sonraki değişiklik (F7)" onClick={() => jump(1)}><Icon name="chevronDown" size={15} /></button>
         <button className="ibtn" title="Yenile" onClick={load}><Icon name="refresh" size={14} /></button>
@@ -229,33 +234,47 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
                   {st && <span className="tiny"><span className="add">+{st.additions}</span> <span className="del">−{st.deletions}</span></span>}
                 </header>
                 {f.binary ? <div className="muted pad tiny">İkili dosya — içerik gösterilmiyor.</div> : (
-                  <table className="dv-table">
+                  <table className={`dv-table ${split ? "split" : ""}`}>
+                    {split && <colgroup><col width={44} /><col width={22} /><col /><col width={44} /><col width={22} /><col /></colgroup>}
                     <tbody>
-                      {f.rows.map((r, i) => {
-                        const prev = f.rows[i - 1];
-                        const changeStart = (r.t === "add" || r.t === "del") && !(prev && (prev.t === "add" || prev.t === "del"));
-                        const side = r.t === "del" ? "old" : "new";
-                        const n = side === "old" ? r.old : r.new;
-                        const here = fnotes.filter((x) => x.side === side && x.endLine === n && r.t !== "hunk");
-                        const inRange = (x: { side: string; line: number; endLine: number }) => x.side === side && n !== undefined && n >= x.line && n <= x.endLine;
-                        const marked = r.t !== "hunk" && (fnotes.some(inRange) || (draft?.file === f.path && inRange(draft)));
-                        const isDraftEnd = draft && draft.file === f.path && draft.side === side && draft.endLine === n && r.t !== "hunk";
-                        if (r.t === "hunk") {
-                          return <tr key={i} className="dv-hunk"><td colSpan={4}>@@ {r.text}</td></tr>;
-                        }
+                      {(split ? pairRows(f.rows) : f.rows.map((r): Pair => [r, r])).map(([l, r], i, all) => {
+                        // Inline: one row on both sides. Side by side: old line left, new line right.
+                        const first = (l ?? r)!;
+                        if (first.t === "hunk") return <tr key={i} className="dv-hunk"><td colSpan={split ? 6 : 4}>@@ {first.text}</td></tr>;
+                        const isChange = (p?: Pair) => !!p && [p[0], p[1]].some((x) => x?.t === "add" || x?.t === "del");
+                        const start = isChange([l, r]) && !isChange(all[i - 1]) ? { "data-change-start": "" } : {};
+                        // A note belongs to the old side of a deleted line, else to the new side.
+                        const at = (x: Row | null) => x && { side: x.t === "del" ? "old" : "new", n: x.t === "del" ? x.old : x.new };
+                        const spots = (l === r ? [at(r)] : [l?.t === "del" ? at(l) : null, at(r)]).filter((x) => !!x);
+                        const here = fnotes.filter((x) => spots.some((p) => x.side === p.side && x.endLine === p.n));
+                        const inRange = (row: Row | null) => (x: { side: string; line: number; endLine: number }) => { const p = at(row); return !!p && x.side === p.side && p.n !== undefined && p.n >= x.line && p.n <= x.endLine; };
+                        const marked = (row: Row | null) => fnotes.some(inRange(row)) || (draft?.file === f.path && inRange(row)(draft));
+                        const isDraftEnd = draft && draft.file === f.path && spots.some((p) => draft.side === p.side && draft.endLine === p.n);
+                        const gut = (row: Row | null, notable: boolean, c = "") => (
+                          <td className={`gut ${c}`}>
+                            {row?.t === "add" && ai.has(row.new!) && <span className="ai-mark" title="Ajan yazdı" />}
+                            {row && notable && <button className="add-note" title="Not ekle (Shift+tık: aralık)" onClick={(e) => startNote(f, row, e.shiftKey)}><Icon name="plus" size={11} /></button>}
+                          </td>
+                        );
+                        const cls = (row: Row | null) => `${!row ? "void" : row.t === "ctx" ? "" : row.t} ${marked(row) ? "mk" : ""}`;
+                        const cols = split ? 6 : 4;
                         return (
                           <Fragment key={i}>
-                            <tr className={`dv-row ${r.t} ${marked ? "marked" : ""}`} {...(changeStart ? { "data-change-start": "" } : {})}>
-                              <td className="ln">{r.old ?? ""}</td>
-                              <td className="ln">{r.new ?? ""}</td>
-                              <td className="gut">
-                                {r.t === "add" && ai.has(r.new!) && <span className="ai-mark" title="Ajan yazdı" />}
-                                <button className="add-note" title="Not ekle (Shift+tık: aralık)" onClick={(e) => startNote(f, r, e.shiftKey)}><Icon name="plus" size={11} /></button>
-                              </td>
-                              <td className="code"><span className="sig">{r.t === "add" ? "+" : r.t === "del" ? "−" : " "}</span>{r.text || " "}</td>
-                            </tr>
+                            {split ? (
+                              <tr className="dv-row" {...start}>
+                                <td className={`ln ${cls(l)}`}>{l?.old ?? ""}</td>{gut(l, l?.t === "del", cls(l))}<td className={`code ${cls(l)}`}>{l?.text ?? ""}</td>
+                                <td className={`ln ${cls(r)}`}>{r?.new ?? ""}</td>{gut(r, true, cls(r))}<td className={`code ${cls(r)}`}>{r?.text ?? ""}</td>
+                              </tr>
+                            ) : (
+                              <tr className={`dv-row ${r!.t} ${marked(r) ? "marked" : ""}`} {...start}>
+                                <td className="ln">{r!.old ?? ""}</td>
+                                <td className="ln">{r!.new ?? ""}</td>
+                                {gut(r, true)}
+                                <td className="code"><span className="sig">{r!.t === "add" ? "+" : r!.t === "del" ? "−" : " "}</span>{r!.text || " "}</td>
+                              </tr>
+                            )}
                             {here.map((x) => (
-                              <tr key={x.id} className="dv-note-row"><td colSpan={4}>
+                              <tr key={x.id} className="dv-note-row"><td colSpan={cols}>
                                 <NoteCard note={x}
                                   onEdit={() => setDraft({ file: x.file, line: x.line, endLine: x.endLine, side: x.side, quote: x.quote, text: x.text, editId: x.id })}
                                   onResolve={() => s.setNotes((ns) => ns.map((y) => (y.id === x.id ? { ...y, resolved: !y.resolved } : y)))}
@@ -263,7 +282,7 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
                               </td></tr>
                             ))}
                             {isDraftEnd && (
-                              <tr className="dv-note-row"><td colSpan={4}>
+                              <tr className="dv-note-row"><td colSpan={cols}>
                                 <div className="note-editor">
                                   <div className="muted tiny">
                                     {draft!.line === draft!.endLine ? `Satır ${draft!.line}` : `Satır ${draft!.line}–${draft!.endLine}`}{draft!.side === "old" ? " (silinen)" : ""}

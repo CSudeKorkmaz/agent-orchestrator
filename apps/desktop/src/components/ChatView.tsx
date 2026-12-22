@@ -1,3 +1,4 @@
+import { getSettings } from "../state/settings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, followRun } from "../api/client";
 import type { ApprovalMode, DesignPick, Run, RunEvent } from "../api/protocol";
@@ -427,7 +428,10 @@ export function Composer({ disabled, running, model, models, onModel, approvalMo
               if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(matches[mi]); return; }
               if (e.key === "Escape") { setMention(null); return; }
             }
-            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+            if (e.key === "Enter" && !e.shiftKey) {
+              const mod = e.ctrlKey || e.metaKey;
+              if (getSettings().sendKey !== "mod" || mod) { e.preventDefault(); send(); }
+            }
           }}
         />
         <div className="composer-bar">

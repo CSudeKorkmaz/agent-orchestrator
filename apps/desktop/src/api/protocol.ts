@@ -101,6 +101,7 @@ export interface Stats {
 export interface AdminUser extends User { created_at: string; active_keys: number; last_login: string | null }
 export interface IssuedKey { user: User; api_key: string }
 export interface UpdateProject {
+  name?: string;
   test_command?: string | null;
   allow_external_llm?: boolean;
   approval_mode?: ApprovalMode;
@@ -131,6 +132,8 @@ export interface AgentInfo {
   chat: boolean;
   yolo: boolean;
   install_hint: string;
+  /** Can continue its last conversation in a folder. */
+  resume?: boolean;
 }
 
 export interface AgentTerminal {
@@ -157,3 +160,18 @@ export interface Bot {
 
 export interface DirEntry { name: string; path: string; is_git: boolean }
 export interface DirListing { path: string; parent: string | null; home: string; is_git: boolean; entries: DirEntry[] }
+
+export type GitMark = "M" | "A" | "D" | "R" | "U" | "C";
+export interface TreeEntry { name: string; path: string; dir: boolean; status: GitMark | null; ignored: boolean }
+export interface FileContent { path: string; content: string; binary: boolean; truncated: boolean; size: number; editable: boolean; version: string }
+export interface ScmChange { path: string; status: GitMark; staged: boolean; unstaged: boolean }
+export interface GitCommit { sha: string; short: string; subject: string; author: string; when: string; local: boolean }
+export interface SearchHit { path: string; line: number; text: string }
+export interface SearchResult { hits: SearchHit[]; truncated: boolean }
+/** Work that deleting a workspace would destroy. */
+export interface DeleteLoss { uncommitted: number; commits: number }
+export interface ScmState { branch: string; base: string; ahead: number; behind: number; upstream: string | null; changes: ScmChange[]; last_commit: string | null; to_push: number; to_pull: number }
+export interface Check { id: string; label: string; state: "ok" | "warn" | "fail" | "none"; detail: string }
+export interface TestRun { command: string; ok: boolean; exit_code: number | null; output: string; duration_ms: number; timed_out: boolean }
+export interface AgentOverride { command: string; args: string[]; env: Record<string, string> }
+export interface EditorInfo { id: string; name: string; installed: boolean }

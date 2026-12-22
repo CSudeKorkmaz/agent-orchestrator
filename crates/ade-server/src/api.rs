@@ -44,16 +44,16 @@ impl AppError {
     pub fn unauthorized(m: &str) -> Self {
         Self(StatusCode::UNAUTHORIZED, m.into())
     }
-    fn not_found(m: &str) -> Self {
+    pub(crate) fn not_found(m: &str) -> Self {
         Self(StatusCode::NOT_FOUND, m.into())
     }
-    fn bad(m: impl Into<String>) -> Self {
+    pub(crate) fn bad(m: impl Into<String>) -> Self {
         Self(StatusCode::BAD_REQUEST, m.into())
     }
-    fn conflict(m: impl Into<String>) -> Self {
+    pub(crate) fn conflict(m: impl Into<String>) -> Self {
         Self(StatusCode::CONFLICT, m.into())
     }
-    fn forbidden(m: &str) -> Self {
+    pub(crate) fn forbidden(m: &str) -> Self {
         Self(StatusCode::FORBIDDEN, m.into())
     }
 }
@@ -106,18 +106,29 @@ pub fn router(state: AppState) -> Router {
         .route("/__ade/pick", post(crate::preview::pick))
         .fallback(crate::preview::proxy)
         .route("/v1/projects/{id}/workspaces", get(list_workspaces).post(create_workspace))
-        .route("/v1/workspaces/{id}", axum::routing::delete(delete_workspace))
+        .route("/v1/workspaces/{id}", axum::routing::delete(delete_workspace).patch(rename_workspace))
+        .route("/v1/workspaces/{id}/loss", get(delete_loss))
+        .merge(crate::repo::routes())
         .route("/v1/workspaces/{id}/diff", get(workspace_diff))
         .route("/v1/workspaces/{id}/runs", get(list_runs).post(create_run))
-        .route("/v1/workspaces/{id}/pty", get(pty_ws))
+        .route("/v1/workspaces/{id}/pty", get(pty_ws).delete(close_pty))
         .route("/v1/info", get(info))
         .route("/v1/bots", get(list_bots).post(create_bot))
-        .route("/v1/bots/{id}", axum::routing::delete(delete_bot))
+        .route("/v1/bots/{id}", axum::routing::delete(delete_bot).patch(update_bot))
+        .route("/v1/reveal", post(reveal))
+        .route("/v1/workspaces/{id}/tree", get(ws_tree))
+        .route("/v1/workspaces/{id}/file", get(ws_file))
+        .route("/v1/workspaces/{id}/scm", get(ws_scm))
+        .route("/v1/workspaces/{id}/checks", get(ws_checks))
+        .route("/v1/workspaces/{id}/checks/test", post(ws_run_tests))
         .route("/v1/fs/list", get(fs_list))
         .route("/v1/projects/clone", post(clone_project))
         .route("/v1/projects/create", post(create_local_project))
         .route("/v1/projects/{id}/remove", post(remove_project))
         .route("/v1/agents", get(list_agents))
+        .route("/v1/agents/{id}/settings", get(get_agent_settings).put(put_agent_settings))
+        .route("/v1/editors", get(list_editors))
+        .route("/v1/open-in", post(open_in))
         .route("/v1/agent-terminals", get(agent_terminals))
         .route("/v1/workspaces/{id}/agent-terminal", get(get_agent_terminal).post(start_agent_terminal).delete(stop_agent_terminal))
         .route("/v1/runs/{id}", get(get_run))
@@ -233,6 +244,9 @@ async fn create_project(State(s): State<AppState>, a: AuthUser, Json(n): Json<Ne
             }
             n.repo_url = dir.to_string_lossy().into_owned();
             n.allow_direct_merge = true;
+            if s.db.projects()?.iter().any(|p| p.repo_url == n.repo_url) {
+                return Err(AppError::conflict("Bu klasör zaten bir proje olarak ekli."));
+            }
         }
     }
     if n.name.trim().is_empty() {
@@ -262,6 +276,14 @@ async fn update_project(State(s): State<AppState>, a: AuthUser, Path(id): Path<U
         u.issue_tracker = Some(crate::issues::normalize_tracker(t).map_err(AppError::bad)?);
     }
     s.db.project(id)?.ok_or_else(|| AppError::not_found("project not found"))?;
+    if let Some(n) = u.name.as_ref().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+        if n.chars().count() > 80 {
+            return Err(AppError::bad("name is too long"));
+        }
+        if s.db.projects()?.iter().any(|p| p.id != id && p.name.eq_ignore_ascii_case(n)) {
+            return Err(AppError::conflict("another project already has this name"));
+        }
+    }
     s.db.update_project(id, &u)?;
     s.db.audit(Some(a.user.id), Some(id), None, "project_updated", &serde_json::to_value(&u)?);
     Ok(Json(s.db.project(id)?.unwrap()))
@@ -326,8 +348,95 @@ async fn admin_revoke(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uui
 
 // ────────────────────────── workspaces ──────────────────────────
 
-async fn list_workspaces(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>) -> R<Vec<Workspace>> {
-    Ok(Json(s.db.workspaces(id)?))
+#[derive(Deserialize)]
+struct ListWsQ {
+    #[serde(default = "yes")]
+    scan: bool,
+}
+fn yes() -> bool {
+    true
+}
+
+async fn list_workspaces(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>, Query(q): Query<ListWsQ>) -> R<Vec<Workspace>> {
+    let Some(p) = s.db.project(id)? else { return Ok(Json(vec![])) };
+    if let Err(e) = sync_worktrees(&s, &p, a.user.id, q.scan).await {
+        tracing::warn!("worktree scan of {} failed: {e:#}", p.name);
+    }
+    let mut list = s.db.workspaces(id)?;
+    if !q.scan && s.worktrees.is_local_repo(&p) {
+        // Worktrees made outside ADE stay registered but are not shown.
+        let own = canon(&s.worktrees.own_root());
+        let primary = canon(std::path::Path::new(&p.repo_url));
+        list.retain(|w| {
+            let c = canon(std::path::Path::new(&w.path));
+            c == primary || c.starts_with(&own)
+        });
+    }
+    Ok(Json(list))
+}
+
+/// Keeps a local project's workspaces in step with its git worktrees: the
+/// repository folder itself (primary) and worktrees made outside ADE appear,
+/// branch switches are picked up, and worktrees removed outside ADE go away.
+/// `external`: also add worktrees made outside ADE.
+async fn sync_worktrees(s: &AppState, p: &Project, user: Uuid, external: bool) -> anyhow::Result<()> {
+    // A worktree being created right now is registered by its creator; look again next time.
+    let _scan = s.worktrees.scanning.lock().await;
+    let Ok(_reg) = s.worktrees.registry.try_lock() else { return Ok(()) };
+    let Some(found) = s.worktrees.scan(p).await else { return Ok(()) };
+    let own_root = canon(&s.worktrees.own_root());
+    let known = s.db.workspace_paths(p.id)?;
+    let primary = canon(std::path::Path::new(&p.repo_url));
+    for (path, branch) in &found {
+        let cp = canon(path);
+        let branch_name = branch.clone().unwrap_or_else(|| "(detached)".into());
+        if let Some((w, _)) = known.iter().find(|(w, kp)| !w.archived && canon(std::path::Path::new(kp)) == cp) {
+            if branch.is_some() && w.branch != branch_name {
+                s.db.set_workspace_branch(w.id, &branch_name)?;
+            }
+            continue;
+        }
+        // One of ADE's own that it no longer knows: the project was removed and added again.
+        let own = cp != primary && cp.starts_with(&own_root);
+        if cp != primary && !own && !external {
+            continue;
+        }
+        let before = if own { s.db.last_workspace_at(&path.to_string_lossy())? } else { None };
+        let name = if cp == primary {
+            branch_name.clone()
+        } else if let Some((n, _)) = &before {
+            n.clone()
+        } else {
+            cp.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| branch_name.clone())
+        };
+        let ws = Workspace {
+            id: Uuid::new_v4(),
+            project_id: p.id,
+            name,
+            branch: branch_name.clone(),
+            base_branch: before.map(|b| b.1).unwrap_or_else(|| p.default_branch.clone()),
+            created_by: user,
+            created_at: Utc::now(),
+            archived: false,
+            path: cp.to_string_lossy().into_owned(),
+        };
+        s.db.create_workspace(&ws, &ws.path)?;
+    }
+    let found_paths: Vec<_> = found.iter().map(|(p, _)| canon(p)).collect();
+    for (w, path) in &known {
+        let pb = std::path::Path::new(path);
+        if w.archived || pb.exists() || found_paths.contains(&canon(pb)) {
+            continue;
+        }
+        if s.db.bot_for_workspace(w.id)?.is_some() || s.runs.workspace_busy(w.id) || s.agents.is_working(w.id) {
+            continue;
+        }
+        // The folder is gone and git no longer lists it: removed outside ADE.
+        s.agents.close(w.id);
+        s.ptys.close(w.id);
+        s.db.delete_workspace(w.id)?;
+    }
+    Ok(())
 }
 
 async fn create_workspace(
@@ -339,7 +448,8 @@ async fn create_workspace(
     let p = s.db.project(pid)?.ok_or_else(|| AppError::not_found("project not found"))?;
     let base = req.base_branch.filter(|b| !b.is_empty()).unwrap_or_else(|| p.default_branch.clone());
     let id = Uuid::new_v4();
-    let (path, branch) = s.worktrees.create(&p, id, &base, req.name.as_deref()).await.map_err(|e| AppError::bad(format!("{e:#}")))?;
+    let _reg = s.worktrees.registry.lock().await;
+    let (path, branch) = s.worktrees.create_prefixed(&p, id, &base, req.name.as_deref(), req.branch_prefix.as_deref()).await.map_err(|e| AppError::bad(format!("{e:#}")))?;
     let ws = Workspace {
         id,
         project_id: pid,
@@ -356,14 +466,50 @@ async fn create_workspace(
     Ok(Json(ws))
 }
 
-async fn delete_workspace(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+#[derive(serde::Serialize)]
+struct DeleteLoss {
+    /// Files changed or added but never committed.
+    uncommitted: usize,
+    /// Commits only this branch has.
+    commits: usize,
+}
+
+async fn delete_loss(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>) -> R<DeleteLoss> {
     let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
-    if s.runs.workspace_busy(id) {
+    let p = s.db.project(w.ws.project_id)?.ok_or_else(|| AppError::not_found("project not found"))?;
+    let (uncommitted, commits) = s.worktrees.loss(&p, std::path::Path::new(&w.path), &w.ws.branch).await?;
+    Ok(Json(DeleteLoss { uncommitted, commits }))
+}
+
+#[derive(Deserialize)]
+struct DiscardQ {
+    /// The user saw what would be lost and agreed.
+    #[serde(default)]
+    discard: bool,
+}
+
+/// Refuses to delete a worktree holding work that exists nowhere else, unless `discard`.
+async fn guard_loss(s: &AppState, p: &Project, path: &str, branch: &str, discard: bool) -> Result<(), AppError> {
+    if discard {
+        return Ok(());
+    }
+    let (files, commits) = s.worktrees.loss(p, std::path::Path::new(path), branch).await?;
+    if files + commits > 0 {
+        return Err(AppError::conflict(format!("this would destroy {files} uncommitted file(s) and {commits} unmerged commit(s); confirm with discard=true")));
+    }
+    Ok(())
+}
+
+async fn delete_workspace(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>, Query(q): Query<DiscardQ>) -> Result<StatusCode, AppError> {
+    let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
+    if s.runs.workspace_busy(id) || s.agents.is_working(id) {
         return Err(AppError::conflict("a run is active in this workspace"));
     }
+    let p = s.db.project(w.ws.project_id)?.ok_or_else(|| AppError::not_found("project not found"))?;
+    guard_loss(&s, &p, &w.path, &w.ws.branch, q.discard).await?;
+    let _reg = s.worktrees.registry.lock().await;
     s.ptys.close(id);
     s.previews.close_workspace(id);
-    let p = s.db.project(w.ws.project_id)?.ok_or_else(|| AppError::not_found("project not found"))?;
     s.agents.close(id);
     s.worktrees.remove(&p, id, std::path::Path::new(&w.path), &w.ws.branch).await?;
     s.db.delete_workspace(id)?;
@@ -570,11 +716,41 @@ async fn workspace_commit(State(s): State<AppState>, a: AuthUser, Path(id): Path
     if s.runs.workspace_busy(id) {
         return Err(AppError::conflict("an agent is running in this workspace"));
     }
-    let commit = ade_agent::checkpoint::commit_all(std::path::Path::new(&w.path), c.message.trim(), &a.user.name)
-        .await
+    let root = std::path::Path::new(&w.path);
+    let commit = if c.staged_only {
+        ade_agent::checkpoint::commit_staged(root, c.message.trim(), &a.user.name).await
+    } else {
+        ade_agent::checkpoint::commit_all(root, c.message.trim(), &a.user.name).await
+    };
+    let commit = commit
         .map_err(|e| AppError::bad(format!("{e:#}")))?;
     s.db.audit(Some(a.user.id), Some(w.ws.project_id), None, "commit", &json!({"workspace_id": id, "commit": commit}));
     Ok(Json(CommitResponse { commit }))
+}
+
+fn shell_kind(kind: &str) -> bool {
+    kind == "shell" || kind.strip_prefix("shell-").is_some_and(|n| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+#[derive(Deserialize)]
+struct KindQ {
+    kind: String,
+    /// Close even while a program is running in it.
+    #[serde(default)]
+    force: bool,
+}
+
+/// Ends a shell and forgets its saved output (its tab was closed).
+async fn close_pty(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>, Query(q): Query<KindQ>) -> Result<StatusCode, AppError> {
+    if !shell_kind(&q.kind) {
+        return Err(AppError::bad("unknown terminal kind"));
+    }
+    let key = (id, q.kind);
+    if !q.force && s.ptys.get(&key).is_some_and(|t| t.busy()) {
+        return Err(AppError::conflict("program-running"));
+    }
+    s.ptys.close_one(&key);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn pty_ws(
@@ -586,8 +762,7 @@ async fn pty_ws(
     let user = s.tickets.redeem(&q.ticket).ok_or_else(|| AppError::unauthorized("invalid ticket"))?;
     let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
     let kind = q.kind.unwrap_or_else(|| "shell".into());
-    let valid = kind == "agent" || kind == "shell" || kind.strip_prefix("shell-").is_some_and(|n| n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()));
-    if !valid {
+    if kind != "agent" && !shell_kind(&kind) {
         return Err(AppError::bad("unknown terminal kind"));
     }
     s.db.audit(Some(user), Some(w.ws.project_id), None, "pty_opened", &json!({"workspace_id": id, "kind": kind}));
@@ -659,6 +834,7 @@ async fn workspace_archive(State(s): State<AppState>, a: AuthUser, Path(id): Pat
 async fn workspace_unarchive(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>) -> R<Workspace> {
     let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
     let p = s.db.project(w.ws.project_id)?.ok_or_else(|| AppError::not_found("project not found"))?;
+    let _reg = s.worktrees.registry.lock().await;
     s.worktrees.unarchive(&p, std::path::Path::new(&w.path), &w.ws.branch).await?;
     s.db.set_archived(id, false)?;
     s.db.audit(Some(a.user.id), Some(w.ws.project_id), None, "workspace_restored", &json!({"workspace_id": id}));
@@ -926,7 +1102,77 @@ async fn info(State(s): State<AppState>, _a: AuthUser) -> R<Info> {
 
 // ───────────────────────────── local: bots & projects ─────────────────────────────
 
-fn local_only(s: &AppState) -> Result<std::path::PathBuf, AppError> {
+#[derive(Deserialize)]
+struct Rename {
+    name: String,
+}
+
+async fn rename_workspace(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>, Json(r): Json<Rename>) -> R<Workspace> {
+    let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
+    let name = r.name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(AppError::bad("give a name of 1–80 characters"));
+    }
+    if s.db.bot_for_workspace(id)?.is_some() {
+        return Err(AppError::bad("rename the bot instead"));
+    }
+    s.db.rename_workspace(id, name)?;
+    s.db.audit(Some(a.user.id), Some(w.ws.project_id), None, "workspace_renamed", &json!({"workspace_id": id, "name": name}));
+    Ok(Json(Workspace { name: name.to_string(), ..w.ws }))
+}
+
+async fn update_bot(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>, Json(u): Json<UpdateBot>) -> R<Bot> {
+    local_only(&s)?;
+    let (bot, _) = s.db.bot(id)?.ok_or_else(|| AppError::not_found("bot not found"))?;
+    let name = u.name.as_deref().map(str::trim).unwrap_or(&bot.name).to_string();
+    let identity = u.identity.as_deref().map(str::trim).unwrap_or(&bot.identity).to_string();
+    let agent = u.agent.clone().unwrap_or_else(|| bot.agent.clone());
+    if name.is_empty() || name.chars().count() > 60 || identity.chars().count() > 4000 {
+        return Err(AppError::bad("name or identity is too long or empty"));
+    }
+    if !crate::agents::is_known(&agent) {
+        return Err(AppError::bad("unknown agent"));
+    }
+    if s.db.bots()?.iter().any(|b| b.0.id != id && b.0.name.eq_ignore_ascii_case(&name)) {
+        return Err(AppError::conflict("a bot with this name already exists"));
+    }
+    s.db.update_bot(id, &name, &identity, &agent)?;
+    s.db.rename_workspace(bot.workspace_id, &name)?;
+    s.db.audit(Some(a.user.id), bot.project_id, None, "bot_updated", &json!({"bot_id": id, "name": name, "agent": agent}));
+    Ok(Json(Bot { name, identity, agent, ..bot }))
+}
+
+#[derive(Deserialize)]
+struct RevealReq {
+    workspace_id: Option<Uuid>,
+    project_id: Option<Uuid>,
+}
+
+/// Opens a workspace's or project's folder in the system file manager.
+async fn reveal(State(s): State<AppState>, _a: AuthUser, Json(r): Json<RevealReq>) -> Result<StatusCode, AppError> {
+    local_only(&s)?;
+    let path = match (r.workspace_id, r.project_id) {
+        (Some(w), _) => s.db.workspace(w)?.ok_or_else(|| AppError::not_found("workspace not found"))?.path,
+        (None, Some(p)) => s.db.project(p)?.ok_or_else(|| AppError::not_found("project not found"))?.repo_url,
+        _ => return Err(AppError::bad("workspace_id or project_id is required")),
+    };
+    let dir = std::path::PathBuf::from(&path);
+    if !dir.is_dir() {
+        return Err(AppError::not_found("the folder no longer exists"));
+    }
+    let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
+    // tokio reaps the child in the background, so no zombie is left behind.
+    tokio::process::Command::new(opener)
+        .arg(&dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| AppError::bad(format!("could not open the folder: {e}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) fn local_only(s: &AppState) -> Result<std::path::PathBuf, AppError> {
     s.ade_home.clone().ok_or_else(|| AppError::bad("only available in the desktop app's local mode"))
 }
 
@@ -959,6 +1205,7 @@ async fn create_bot(State(s): State<AppState>, a: AuthUser, Json(n): Json<NewBot
             let p = s.db.project(pid)?.ok_or_else(|| AppError::not_found("project not found"))?;
             let id = Uuid::new_v4();
             let wname = format!("bot-{slug}");
+            let _reg = s.worktrees.registry.lock().await;
             let (path, branch) = s.worktrees.create(&p, id, &p.default_branch, Some(&wname)).await.map_err(|e| AppError::bad(format!("{e:#}")))?;
             let ws = Workspace {
                 id,
@@ -1003,11 +1250,17 @@ async fn create_bot(State(s): State<AppState>, a: AuthUser, Json(n): Json<NewBot
     Ok(Json(bot))
 }
 
-async fn delete_bot(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+async fn delete_bot(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>, Query(q): Query<DiscardQ>) -> Result<StatusCode, AppError> {
     let (bot, own) = s.db.bot(id)?.ok_or_else(|| AppError::not_found("bot not found"))?;
     if s.runs.workspace_busy(bot.workspace_id) || s.agents.is_working(bot.workspace_id) {
         return Err(AppError::conflict("the bot is working; stop it first"));
     }
+    if own.is_none() {
+        if let (Some(w), Some(p)) = (s.db.workspace(bot.workspace_id)?, bot.project_id.and_then(|p| s.db.project(p).ok().flatten())) {
+            guard_loss(&s, &p, &w.path, &w.ws.branch, q.discard).await?;
+        }
+    }
+    let _reg = s.worktrees.registry.lock().await;
     s.agents.close(bot.workspace_id);
     s.ptys.close(bot.workspace_id);
     match own {
@@ -1036,6 +1289,7 @@ async fn fs_list(State(s): State<AppState>, _a: AuthUser, Query(q): Query<FsQ>) 
 }
 
 fn add_folder_project(s: &AppState, dir: &std::path::Path, user: Uuid) -> Result<Project, AppError> {
+    let dir = &dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     let path = dir.to_string_lossy().into_owned();
     if s.db.projects()?.iter().any(|p| p.repo_url == path) {
         return Err(AppError::conflict("this folder is already a project"));
@@ -1077,10 +1331,8 @@ async fn remove_project(State(s): State<AppState>, a: AuthUser, Path(id): Path<U
     if bots.iter().any(|b| b.0.project_id == Some(id) || b.1 == Some(id)) {
         return Err(AppError::conflict("bots work in this project; delete them first"));
     }
+    // Worktree folders and branches stay on disk; ADE only forgets them.
     let wss = s.db.workspaces(id)?;
-    if wss.iter().any(|w| w.path != p.repo_url) {
-        return Err(AppError::conflict("this project has workspaces; delete or merge them first"));
-    }
     for w in &wss {
         if s.runs.workspace_busy(w.id) || s.agents.is_working(w.id) {
             return Err(AppError::conflict("an agent is working in this project"));
@@ -1118,7 +1370,7 @@ async fn start_agent_terminal(State(s): State<AppState>, a: AuthUser, Path(id): 
     if s.runs.workspace_busy(id) {
         return Err(AppError::conflict("a chat agent is running in this workspace"));
     }
-    let t = s.agents.start_terminal(id, &r.agent, r.yolo, r.fresh, r.prompt.as_deref(), a.user.id).await.map_err(|e| AppError::bad(format!("{e:#}")))?;
+    let t = s.agents.start_terminal(id, &r.agent, r.yolo, r.fresh, r.resume, r.prompt.as_deref(), a.user.id).await.map_err(|e| AppError::bad(format!("{e:#}")))?;
     Ok(Json(t))
 }
 
@@ -1147,4 +1399,433 @@ async fn checkpoint_diff(State(s): State<AppState>, _a: AuthUser, Path(id): Path
     }
     let diff = if diff.len() > 400_000 { format!("{}\n… (fark çok büyük, kısaltıldı)", &diff[..diff.char_indices().take_while(|(i, _)| *i < 400_000).last().map(|(i, _)| i).unwrap_or(0)]) } else { diff };
     Ok(Json(DiffResponse { stat, diff, files, base: prev, ai_lines: Default::default() }))
+}
+
+
+// ───────────────────────────── local: explorer / source control / checks ─────────────────────────────
+
+use ade_agent::checkpoint::git as git_in;
+
+#[derive(Deserialize)]
+struct RelPath {
+    #[serde(default)]
+    path: String,
+}
+
+/// Resolves a path relative to the workspace folder, refusing anything outside it.
+pub(crate) fn canon(x: &std::path::Path) -> std::path::PathBuf {
+    x.canonicalize().unwrap_or_else(|_| x.to_path_buf())
+}
+
+pub(crate) fn ws_join(root: &std::path::Path, rel: &str) -> Result<std::path::PathBuf, AppError> {
+    let rel = rel.trim_matches('/');
+    let rp = std::path::Path::new(rel);
+    if rp.components().any(|c| !matches!(c, std::path::Component::Normal(_))) && !rel.is_empty() {
+        return Err(AppError::bad("invalid path"));
+    }
+    let full = if rel.is_empty() { root.to_path_buf() } else { root.join(rp) };
+    let canon_root = root.canonicalize().map_err(|_| AppError::not_found("the workspace folder no longer exists"))?;
+    let canon = full.canonicalize().map_err(|_| AppError::not_found("no such file or folder"))?;
+    if !canon.starts_with(&canon_root) {
+        return Err(AppError::bad("path is outside the workspace"));
+    }
+    Ok(canon)
+}
+
+/// `git status` as (path, XY code) pairs; rename sources are skipped.
+pub(crate) async fn status_codes(root: &std::path::Path) -> Vec<(String, String)> {
+    let Ok(out) = git_in(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"], None).await else { return vec![] };
+    let mut v = Vec::new();
+    let mut it = out.split('\0').filter(|x| !x.is_empty());
+    while let Some(e) = it.next() {
+        if e.len() < 4 {
+            continue;
+        }
+        let code = e[..2].to_string();
+        let path = e[3..].to_string();
+        if code.starts_with('R') || code.starts_with('C') {
+            it.next();
+        }
+        v.push((path, code));
+    }
+    v
+}
+
+fn short_status(code: &str) -> &'static str {
+    let c = code.as_bytes();
+    match (c[0], c[1]) {
+        (b'?', _) => "U",
+        (b'U', _) | (_, b'U') | (b'A', b'A') | (b'D', b'D') => "C",
+        (b'A', _) => "A",
+        (b'D', _) | (_, b'D') => "D",
+        (b'R', _) => "R",
+        _ => "M",
+    }
+}
+
+#[derive(serde::Serialize)]
+struct TreeEntry {
+    name: String,
+    path: String,
+    dir: bool,
+    status: Option<&'static str>,
+    ignored: bool,
+}
+
+async fn ws_tree(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>, Query(q): Query<RelPath>) -> R<Vec<TreeEntry>> {
+    let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
+    let root = std::path::PathBuf::from(&w.path);
+    let dir = ws_join(&root, &q.path)?;
+    if !dir.is_dir() {
+        return Err(AppError::bad("not a folder"));
+    }
+    let prefix = q.path.trim_matches('/').to_string();
+    let rel = |name: &str| if prefix.is_empty() { name.to_string() } else { format!("{prefix}/{name}") };
+    let mut entries: Vec<TreeEntry> = Vec::new();
+    for e in std::fs::read_dir(&dir).map_err(|e| AppError::bad(e.to_string()))?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name == ".git" {
+            continue;
+        }
+        let dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        entries.push(TreeEntry { path: rel(&name), name, dir, status: None, ignored: false });
+    }
+    // git status: a folder shows the strongest status of anything inside it.
+    let codes = status_codes(&root).await;
+    for en in entries.iter_mut() {
+        let mut st: Option<&'static str> = None;
+        for (p, c) in &codes {
+            let hit = if en.dir { p.starts_with(&format!("{}/", en.path)) } else { *p == en.path };
+            if hit {
+                let x = short_status(c);
+                st = Some(match (st, x) {
+                    (Some("C"), _) | (_, "C") => "C",
+                    (None, x) => x,
+                    (Some(a), x) if a == x => a,
+                    _ => "M",
+                });
+            }
+        }
+        en.status = st;
+    }
+    // Ignored entries (node_modules, target…) are listed but dimmed.
+    if !entries.is_empty() {
+        use tokio::io::AsyncWriteExt;
+        if let Ok(mut child) = tokio::process::Command::new("git")
+            .args(["check-ignore", "--stdin"])
+            .current_dir(&root)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        {
+            let input: String = entries.iter().map(|e| format!("{}\n", e.path)).collect();
+            if let Some(mut si) = child.stdin.take() {
+                let _ = si.write_all(input.as_bytes()).await;
+            }
+            if let Ok(out) = child.wait_with_output().await {
+                let ign: std::collections::HashSet<String> = String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim_end_matches('/').to_string()).collect();
+                for e in entries.iter_mut() {
+                    e.ignored = ign.contains(&e.path);
+                }
+            }
+        }
+    }
+    entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    Ok(Json(entries))
+}
+
+#[derive(serde::Serialize)]
+struct FileContent {
+    path: String,
+    content: String,
+    binary: bool,
+    truncated: bool,
+    size: u64,
+    /// Whole UTF-8 text file: can be edited without changing anything else in it.
+    editable: bool,
+    version: String,
+}
+
+async fn ws_file(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>, Query(q): Query<RelPath>) -> R<FileContent> {
+    const MAX: usize = crate::repo::MAX_EDIT;
+    let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
+    let f = ws_join(std::path::Path::new(&w.path), &q.path)?;
+    if !f.is_file() {
+        return Err(AppError::bad("not a file"));
+    }
+    let meta = f.metadata().map_err(|e| AppError::bad(e.to_string()))?;
+    let (size, version) = (meta.len(), crate::repo::version(&meta));
+    let mut bytes = std::fs::read(&f).map_err(|e| AppError::bad(e.to_string()))?;
+    let binary = bytes.iter().take(8192).any(|b| *b == 0);
+    let truncated = bytes.len() > MAX;
+    bytes.truncate(MAX);
+    let editable = s.local && !binary && !truncated && std::str::from_utf8(&bytes).is_ok();
+    let content = if binary { String::new() } else { String::from_utf8_lossy(&bytes).into_owned() };
+    Ok(Json(FileContent { path: q.path, content, binary, truncated, size, editable, version }))
+}
+
+#[derive(serde::Serialize)]
+struct ScmChange {
+    path: String,
+    status: &'static str,
+    staged: bool,
+    unstaged: bool,
+}
+
+#[derive(serde::Serialize)]
+struct ScmState {
+    branch: String,
+    base: String,
+    ahead: u32,
+    behind: u32,
+    upstream: Option<String>,
+    changes: Vec<ScmChange>,
+    last_commit: Option<String>,
+    /// Commits to push to / pull from the upstream branch.
+    to_push: u32,
+    to_pull: u32,
+}
+
+async fn ahead_behind(root: &std::path::Path, base: &str) -> (u32, u32) {
+    let Ok(out) = git_in(root, &["rev-list", "--left-right", "--count", &format!("{base}...HEAD")], None).await else { return (0, 0) };
+    let mut it = out.split_whitespace().map(|x| x.parse::<u32>().unwrap_or(0));
+    let behind = it.next().unwrap_or(0);
+    let ahead = it.next().unwrap_or(0);
+    (ahead, behind)
+}
+
+async fn ws_scm(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>) -> R<ScmState> {
+    let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
+    let root = std::path::PathBuf::from(&w.path);
+    if !root.is_dir() {
+        return Err(AppError::not_found("the workspace folder no longer exists"));
+    }
+    let branch = git_in(&root, &["rev-parse", "--abbrev-ref", "HEAD"], None).await.map(|b| b.trim().to_string()).unwrap_or_else(|_| w.ws.branch.clone());
+    let upstream = git_in(&root, &["rev-parse", "--abbrev-ref", "@{u}"], None).await.ok().map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+    let base = w.ws.base_branch.clone();
+    let (ahead, behind) = if branch == base { (0, 0) } else { ahead_behind(&root, &base).await };
+    let changes = status_codes(&root)
+        .await
+        .into_iter()
+        .map(|(path, c)| {
+            let (status, b) = (short_status(&c), c.as_bytes());
+            // A conflicted file counts as unstaged until it is staged as resolved.
+            let staged = status != "C" && !matches!(b[0], b' ' | b'?');
+            ScmChange { status, staged, unstaged: status == "C" || b[1] != b' ', path }
+        })
+        .collect();
+    let (to_push, to_pull) = if upstream.is_some() { ahead_behind(&root, "@{u}").await } else { (0, 0) };
+    let last_commit = git_in(&root, &["log", "-1", "--format=%h %s (%cr)"], None).await.ok().map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+    Ok(Json(ScmState { branch, base, ahead, behind, upstream, changes, last_commit, to_push, to_pull }))
+}
+
+#[derive(serde::Serialize)]
+struct Check {
+    id: &'static str,
+    label: &'static str,
+    /// ok | warn | fail | none
+    state: &'static str,
+    detail: String,
+}
+
+async fn ws_checks(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>) -> R<Vec<Check>> {
+    let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
+    let p = s.db.project(w.ws.project_id)?.ok_or_else(|| AppError::not_found("project not found"))?;
+    let root = std::path::PathBuf::from(&w.path);
+    if !root.is_dir() {
+        return Err(AppError::not_found("the workspace folder no longer exists"));
+    }
+    let codes = status_codes(&root).await;
+    let conflicts = codes.iter().filter(|(_, c)| short_status(c) == "C").count();
+    let mut v = vec![
+        Check {
+            id: "conflicts",
+            label: "Birleştirme çakışması",
+            state: if conflicts > 0 { "fail" } else { "ok" },
+            detail: if conflicts > 0 { format!("{conflicts} dosyada çözülmemiş çakışma var") } else { "Çakışma yok".into() },
+        },
+        Check {
+            id: "clean",
+            label: "Commit edilmemiş değişiklik",
+            state: if codes.is_empty() { "ok" } else { "warn" },
+            detail: if codes.is_empty() { "Çalışma ağacı temiz".into() } else { format!("{} dosya değişti", codes.len()) },
+        },
+    ];
+    let ws_check = git_in(&root, &["diff", "--check", "HEAD"], None).await;
+    let ws_lines = match &ws_check {
+        Ok(o) => o.lines().filter(|l| !l.starts_with('+') && !l.starts_with('-')).count(),
+        Err(e) => e.to_string().lines().filter(|l| l.contains(':')).count(),
+    };
+    v.push(Check {
+        id: "whitespace",
+        label: "Boşluk / çakışma işaretleri",
+        state: if ws_lines > 0 { "warn" } else { "ok" },
+        detail: if ws_lines > 0 { format!("{ws_lines} satırda sorun (git diff --check)") } else { "Sorun yok".into() },
+    });
+    if w.ws.branch != w.ws.base_branch {
+        let (ahead, behind) = ahead_behind(&root, &w.ws.base_branch).await;
+        v.push(Check {
+            id: "base",
+            label: "Ana branch ile güncellik",
+            state: if behind > 0 { "warn" } else { "ok" },
+            detail: format!("{} branch'inin {behind} commit gerisinde, {ahead} commit önünde", w.ws.base_branch),
+        });
+    }
+    v.push(match &p.test_command {
+        Some(c) => Check { id: "tests", label: "Testler", state: "none", detail: c.clone() },
+        None => Check { id: "tests", label: "Testler", state: "none", detail: String::new() },
+    });
+    Ok(Json(v))
+}
+
+#[derive(serde::Serialize)]
+struct TestRun {
+    command: String,
+    ok: bool,
+    exit_code: Option<i32>,
+    output: String,
+    duration_ms: u64,
+    timed_out: bool,
+}
+
+async fn ws_run_tests(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uuid>) -> R<TestRun> {
+    local_only(&s)?;
+    let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
+    let p = s.db.project(w.ws.project_id)?.ok_or_else(|| AppError::not_found("project not found"))?;
+    let command = p.test_command.clone().ok_or_else(|| AppError::bad("Bu projede test komutu yok. Proje ayarlarından ekleyin."))?;
+    let start = std::time::Instant::now();
+    let child = tokio::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{command} 2>&1"))
+        .current_dir(&w.path)
+        .env("PWD", &w.path)
+        .env("CI", "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| AppError::bad(format!("could not start the test command: {e}")))?;
+    let res = tokio::time::timeout(std::time::Duration::from_secs(600), child.wait_with_output()).await;
+    let (ok, exit_code, out, timed_out) = match res {
+        Ok(Ok(o)) => (o.status.success(), o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned(), false),
+        Ok(Err(e)) => (false, None, e.to_string(), false),
+        Err(_) => (false, None, "10 dakikada bitmedi; durduruldu.".into(), true),
+    };
+    const KEEP: usize = 40_000;
+    let output = if out.len() > KEEP {
+        let mut cut = out.len() - KEEP;
+        while !out.is_char_boundary(cut) {
+            cut += 1;
+        }
+        format!("…\n{}", &out[cut..])
+    } else {
+        out
+    };
+    s.db.audit(Some(a.user.id), Some(p.id), None, "tests_run", &json!({"workspace_id": id, "ok": ok}));
+    Ok(Json(TestRun { command, ok, exit_code, output, duration_ms: start.elapsed().as_millis() as u64, timed_out }))
+}
+
+
+// ───────────────────────────── local: agent overrides / editors ─────────────────────────────
+
+async fn get_agent_settings(State(s): State<AppState>, _a: AuthUser, Path(id): Path<String>) -> R<AgentOverride> {
+    local_only(&s)?;
+    if !crate::agents::is_known(&id) {
+        return Err(AppError::not_found("unknown agent"));
+    }
+    Ok(Json(s.agents.agent_override(&id)))
+}
+
+async fn put_agent_settings(State(s): State<AppState>, a: AuthUser, Path(id): Path<String>, Json(mut o): Json<AgentOverride>) -> R<AgentOverride> {
+    local_only(&s)?;
+    if !crate::agents::is_known(&id) {
+        return Err(AppError::not_found("unknown agent"));
+    }
+    o.command = o.command.trim().to_string();
+    o.args.retain(|x| !x.trim().is_empty());
+    o.env.retain(|k, _| !k.trim().is_empty());
+    if o.command.starts_with('-') || o.args.len() > 40 || o.env.len() > 40 {
+        return Err(AppError::bad("invalid command, arguments or environment"));
+    }
+    for k in o.env.keys() {
+        if !k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || k.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            return Err(AppError::bad(format!("invalid variable name: {k}")));
+        }
+    }
+    s.agents.set_agent_override(&id, &o)?;
+    s.db.audit(Some(a.user.id), None, None, "agent_settings_changed", &json!({"agent": id, "command": o.command, "args": o.args.len(), "env": o.env.keys().collect::<Vec<_>>()}));
+    Ok(Json(o))
+}
+
+/// Editors and IDEs ADE can open a folder in ("Open in").
+const EDITORS: &[(&str, &str, &[&str])] = &[
+    ("vscode", "VS Code", &["code"]),
+    ("cursor", "Cursor", &["cursor"]),
+    ("windsurf", "Windsurf", &["windsurf"]),
+    ("zed", "Zed", &["zed", "zeditor"]),
+    ("sublime", "Sublime Text", &["subl"]),
+    ("idea", "IntelliJ IDEA", &["idea", "intellij-idea-ultimate", "intellij-idea-community"]),
+    ("pycharm", "PyCharm", &["pycharm", "pycharm-professional", "pycharm-community"]),
+    ("webstorm", "WebStorm", &["webstorm"]),
+    ("fleet", "Fleet", &["fleet"]),
+];
+
+fn editor_bin(bins: &[&str]) -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let mut dirs: Vec<std::path::PathBuf> = std::env::split_paths(&path).collect();
+    if let Some(h) = home {
+        dirs.push(h.join(".local/bin"));
+    }
+    dirs.extend(["/usr/local/bin", "/usr/bin", "/snap/bin", "/opt/homebrew/bin"].map(std::path::PathBuf::from));
+    bins.iter().find_map(|b| dirs.iter().map(|d| d.join(b)).find(|p| p.is_file()))
+}
+
+#[derive(serde::Serialize)]
+struct EditorInfo {
+    id: &'static str,
+    name: &'static str,
+    installed: bool,
+}
+
+async fn list_editors(State(s): State<AppState>, _a: AuthUser) -> R<Vec<EditorInfo>> {
+    local_only(&s)?;
+    Ok(Json(EDITORS.iter().map(|(id, name, bins)| EditorInfo { id, name, installed: editor_bin(bins).is_some() }).collect()))
+}
+
+#[derive(Deserialize)]
+struct OpenInReq {
+    editor: String,
+    workspace_id: Option<Uuid>,
+    project_id: Option<Uuid>,
+    /// A file inside the workspace (relative), opened in the editor.
+    file: Option<String>,
+}
+
+async fn open_in(State(s): State<AppState>, _a: AuthUser, Json(r): Json<OpenInReq>) -> Result<StatusCode, AppError> {
+    local_only(&s)?;
+    let dir = match (r.workspace_id, r.project_id) {
+        (Some(w), _) => s.db.workspace(w)?.ok_or_else(|| AppError::not_found("workspace not found"))?.path,
+        (None, Some(p)) => s.db.project(p)?.ok_or_else(|| AppError::not_found("project not found"))?.repo_url,
+        _ => return Err(AppError::bad("workspace_id or project_id is required")),
+    };
+    let dir = std::path::PathBuf::from(dir);
+    if !dir.is_dir() {
+        return Err(AppError::not_found("the folder no longer exists"));
+    }
+    let (_, name, bins) = EDITORS.iter().find(|e| e.0 == r.editor).ok_or_else(|| AppError::bad("unknown editor"))?;
+    let bin = editor_bin(bins).ok_or_else(|| AppError::bad(format!("{name} bu bilgisayarda bulunamadı")))?;
+    let mut cmd = tokio::process::Command::new(bin);
+    cmd.arg(&dir);
+    if let Some(f) = r.file.as_deref().filter(|f| !f.is_empty()) {
+        cmd.arg(ws_join(&dir, f)?);
+    }
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| AppError::bad(format!("could not start {name}: {e}")))?;
+    Ok(StatusCode::NO_CONTENT)
 }

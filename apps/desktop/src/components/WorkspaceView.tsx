@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Workspace } from "../api/protocol";
-import { MODE_LABEL, useSettings } from "../state/settings";
+import { MODE_LABEL } from "../state/settings";
 import type { AgentMode } from "../state/settings";
 import { STATUS_TR, useStore } from "../state/store";
 import ChatView, { Composer } from "./ChatView";
@@ -10,29 +10,139 @@ import RightPanel from "./RightPanel";
 import { workspaceStatus } from "./Sidebar";
 import StatusDot from "./StatusDot";
 import TerminalView from "./TerminalView";
+import AgentBadge from "./AgentBadge";
+import WorkspaceSidebar from "./WorkspaceSidebar";
+import FileEditor, { dropDraft, moveDrafts, useDirty } from "./FileEditor";
+import PlainDiff from "./PlainDiff";
+import { useWorkspacePrefs } from "../state/wsprefs";
+import { OpenInButton } from "./OpenIn";
 
 const homeDir = (p: string) => p.replace(/^\/home\/[^/]+|^\/Users\/[^/]+/, "~");
 
-/** Per-workspace agent choice (defaults from Settings). */
-function useWorkspacePrefs(wid: string) {
-  const st = useSettings();
-  const key = `ade.ws.${wid}`;
-  const [p, setP] = useState<{ agent?: string; mode?: AgentMode; yolo?: boolean }>(() => {
-    try { return JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { return {}; }
-  });
-  const update = (patch: typeof p) => setP((old) => { const n = { ...old, ...patch }; localStorage.setItem(key, JSON.stringify(n)); return n; });
-  return { agent: p.agent ?? st.agent, mode: p.mode ?? st.mode, yolo: p.yolo ?? st.yolo, update };
+/** A terminal tab: one shell, or several side by side / stacked. */
+interface ShellTab { id: string; panes: string[]; dir: "row" | "col" }
+/** What is open in a workspace; kept so tabs survive switching workspaces and restarts. */
+interface Layout {
+  tab: string;
+  shells: ShellTab[];
+  /** "file:<path>", "wdiff:<path>" (working tree), "sdiff:<path>" (staged), "commit:<sha>". */
+  docs: string[];
 }
 
+function readLayout(wid: string): Layout {
+  try {
+    const v = JSON.parse(localStorage.getItem(`ade.layout.${wid}`) ?? "null") as Layout | null;
+    if (v && Array.isArray(v.shells) && Array.isArray(v.docs) && typeof v.tab === "string") return v;
+  } catch { /* default */ }
+  return { tab: "agent", shells: [{ id: "shell", panes: ["shell"], dir: "row" }], docs: [] };
+}
+
+const shellTitle = (kind: string) => (kind === "shell" ? "Terminal" : `Terminal ${kind.slice(6)}`);
+const docPath = (d: string) => d.slice(d.indexOf(":") + 1);
+
 /**
- * One workspace on one screen: the shell in its folder, the agent (chat or
- * its own terminal UI), and the review panel (turns, diff, undo, preview).
+ * One workspace on one screen: tabs for the agent (chat or its own terminal
+ * UI), the shell and opened files, with the workspace sidebar on the right
+ * (explorer, agents, source control, checks).
  */
 export default function WorkspaceView({ workspaceId }: { workspaceId: string }) {
   const s = useStore();
   const ws = s.workspaceById(workspaceId);
   const prefs = useWorkspacePrefs(workspaceId);
-  const [shell, setShell] = useState(true);
+  const [lay, setLay] = useState<Layout>(() => readLayout(workspaceId));
+  useEffect(() => { localStorage.setItem(`ade.layout.${workspaceId}`, JSON.stringify(lay)); }, [workspaceId, lay]);
+  const { tab, shells, docs } = lay;
+  const setTab = (t: string) => setLay((l) => ({ ...l, tab: t }));
+  // A shell starts when its tab is first shown, not when the workspace opens.
+  const started = useRef(new Set<string>());
+  if (tab.startsWith("shell:")) started.current.add(tab.slice(6));
+  const [goto, setGoto] = useState<{ path: string; line: number; n: number } | null>(null);
+  /** A question about closing something: a running program or unsaved edits. */
+  const [ask, setAsk] = useState<{ text: string; yes: string; run: () => void } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const isDirty = useDirty(workspaceId);
+
+  const openDoc = (d: string) => setLay((l) => ({ ...l, tab: d, docs: l.docs.includes(d) ? l.docs : [...l.docs, d] }));
+  const openFile = (path: string, line?: number) => {
+    openDoc(`file:${path}`);
+    if (line) setGoto((g) => ({ path, line, n: (g?.n ?? 0) + 1 }));
+  };
+  const closeDoc = (d: string, force = false) => {
+    if (!force && d.startsWith("file:") && isDirty(docPath(d))) {
+      setAsk({ text: `${docPath(d)} dosyasında kaydedilmemiş değişiklik var.`, yes: "Kaydetmeden kapat", run: () => { dropDraft(workspaceId, docPath(d)); closeDoc(d, true); } });
+      return;
+    }
+    setLay((l) => {
+      const i = l.docs.indexOf(d);
+      const next = l.docs.filter((x) => x !== d);
+      return { ...l, docs: next, tab: l.tab === d ? next[Math.max(0, i - 1)] ?? "agent" : l.tab };
+    });
+  };
+  /** A file or folder was renamed or deleted in the explorer. */
+  const moved = (from: string, to: string | null) => {
+    moveDrafts(workspaceId, from, to);
+    setLay((l) => {
+      const f = (d: string) => {
+        const p = docPath(d);
+        if (d.startsWith("commit:") || (p !== from && !p.startsWith(`${from}/`))) return d;
+        return to === null ? null : `${d.slice(0, d.indexOf(":") + 1)}${to}${p.slice(from.length)}`;
+      };
+      return { ...l, docs: l.docs.map(f).filter((x): x is string => !!x), tab: f(l.tab) ?? "agent" };
+    });
+  };
+  const freeKind = (l: Layout) => {
+    const used = new Set(l.shells.flatMap((x) => [x.id, ...x.panes]));
+    if (!used.has("shell")) return "shell";
+    for (let i = 2; i < 100; i++) if (!used.has(`shell-${i}`)) return `shell-${i}`;
+    return null;
+  };
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { strip.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [tab, docs.length, shells.length]);
+  const newShell = () => setLay((l) => {
+    const k = freeKind(l);
+    return k ? { ...l, shells: [...l.shells, { id: k, panes: [k], dir: "row" }], tab: `shell:${k}` } : l;
+  });
+  const split = (id: string, dir: "row" | "col") => setLay((l) => {
+    const k = freeKind(l);
+    return k ? { ...l, shells: l.shells.map((x) => (x.id === id ? { ...x, dir, panes: [...x.panes, k] } : x)) } : l;
+  });
+  const closeShell = async (id: string, kinds: string[], force = false) => {
+    setErr(null);
+    for (const k of kinds) {
+      try { await api.closeShell(workspaceId, k, force); } catch (e) {
+        if (String(e).includes("program-running")) {
+          setAsk({ text: `${shellTitle(k)} içinde çalışan bir program var; kapatırsanız durur.`, yes: "Durdur ve kapat", run: () => closeShell(id, kinds, true) });
+        } else setErr(String(e));
+        return;
+      }
+      setLay((l) => {
+        const next = l.shells.map((x) => (x.id === id ? { ...x, panes: x.panes.filter((p) => p !== k) } : x)).filter((x) => x.panes.length);
+        return { ...l, shells: next, tab: l.tab === `shell:${id}` && !next.some((x) => x.id === id) ? "agent" : l.tab };
+      });
+    }
+  };
+
+  // Ctrl+W closes the open file or terminal first; on the agent tab, the workspace's own tab.
+  const closer = useRef<() => boolean>(() => false);
+  closer.current = () => {
+    if (docs.includes(tab)) { closeDoc(tab); return true; }
+    const sh = shells.find((x) => tab === `shell:${x.id}`);
+    if (sh) { closeShell(sh.id, sh.panes); return true; }
+    return false;
+  };
+  useEffect(() => {
+    const f = (e: Event) => { if (closer.current()) e.preventDefault(); };
+    window.addEventListener("ade-close-inner", f);
+    return () => window.removeEventListener("ade-close-inner", f);
+  }, []);
+  // A file picked in the command palette.
+  const pending = s.pendingFile;
+  useEffect(() => {
+    if (pending?.workspaceId !== workspaceId) return;
+    openFile(pending.path, pending.line);
+    s.setPendingFile(null);
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!ws) return <div className="empty">Workspace bulunamadı.</div>;
   const project = s.projectById(ws.project_id);
   const runs = s.runs.filter((r) => r.workspace_id === ws.id);
@@ -40,6 +150,8 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
   const installed = s.agents.filter((a) => a.installed);
   const agentInfo = s.agents.find((a) => a.id === prefs.agent);
   const bot = s.bots.find((b) => b.workspace_id === workspaceId);
+  const term = s.agentTerms[ws.id];
+  const agentStatus = prefs.mode === "terminal" ? (term?.alive ? term.status : "none") : status;
 
   if (ws.archived) return <RightPanel workspace={ws} embedded />;
 
@@ -70,33 +182,95 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
             <input type="checkbox" checked={prefs.yolo} onChange={(e) => prefs.update({ yolo: e.target.checked })} /> YOLO
           </label>
         </div>
-        <button className={`btn ghost sm ${shell ? "on" : ""}`} title="Kabuk terminalini göster/gizle" onClick={() => setShell(!shell)}>
-          <Icon name="terminal" size={13} /> Kabuk
-        </button>
+        {s.local && <OpenInButton target={{ workspace_id: ws.id }} />}
         <button className="btn ghost sm" title="Tam ekran fark görünümü (satırlara not bırakıp ajana gönderin)" onClick={() => s.open({ kind: "diff", workspaceId: ws.id })}>
           <Icon name="diff" size={13} /> Farklar
         </button>
-        <button className={`ibtn ${s.rightPanel ? "on" : ""}`} title="İnceleme panelini aç/kapat (turlar, değişiklikler, geri al)" onClick={() => s.setRightPanel(!s.rightPanel)}>
+        <button className={`ibtn ${s.rightPanel ? "on" : ""}`} title="Kenar çubuğunu aç/kapat (Explorer, Agents, Source Control, Checks)" onClick={() => s.setRightPanel(!s.rightPanel)}>
           <Icon name="panel" size={15} />
         </button>
       </header>
       <div className="wsv-body">
-        <div className="wsv-panes">
-          {shell && (
-            <section className="pane pane-shell">
-              <div className="pane-head">
-                <Icon name="terminal" size={12} /> <span className="mono ellipsis" title={ws.path}>{homeDir(ws.path)}</span>
-              </div>
-              <TerminalView key={`${ws.id}-shell`} workspaceId={ws.id} kind="shell" bare />
-            </section>
+        <div className="wsv-main">
+          <div className="wsv-tabs" role="tablist" ref={strip}>
+            <button role="tab" className={tab === "agent" ? "on" : ""} onClick={() => setTab("agent")} title="Ajan">
+              <StatusDot status={agentStatus} size={7} />
+              <AgentBadge agent={prefs.agent} title={agentInfo?.name} />
+              <span className="muted tiny">{prefs.mode === "terminal" ? "terminal" : "sohbet"}</span>
+            </button>
+            {shells.map((x) => {
+              const k = `shell:${x.id}`;
+              return (
+                <button key={k} role="tab" className={`file-tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)} title={`Kabuk: ${homeDir(ws.path)}`}
+                  onAuxClick={(e) => { if (e.button === 1) closeShell(x.id, x.panes); }}>
+                  <Icon name="terminal" size={12} /> {shellTitle(x.id)}{x.panes.length > 1 && <span className="muted tiny">×{x.panes.length}</span>}
+                  <span className="tab-x" onClick={(e) => { e.stopPropagation(); closeShell(x.id, x.panes); }} title="Kapat"><Icon name="x" size={11} /></span>
+                </button>
+              );
+            })}
+            <button className="tab-add" title="Yeni terminal" onClick={newShell}><Icon name="plus" size={13} /></button>
+            {docs.map((d) => {
+              const p = docPath(d), file = d.startsWith("file:"), commit = d.startsWith("commit:");
+              return (
+                <button key={d} role="tab" className={`file-tab ${tab === d ? "on" : ""}`} onClick={() => setTab(d)} title={p}
+                  onAuxClick={(e) => { if (e.button === 1) closeDoc(d); }}>
+                  <Icon name={file ? "file" : commit ? "commit" : "diff"} size={12} /> <span className="ellipsis">{commit ? p.slice(0, 8) : p.split("/").pop()}</span>
+                  {file && isDirty(p) && <span className="dirty-dot" title="Kaydedilmemiş" />}
+                  <span className="tab-x" onClick={(e) => { e.stopPropagation(); closeDoc(d); }} title="Kapat"><Icon name="x" size={11} /></span>
+                </button>
+              );
+            })}
+          </div>
+          {ask && (
+            <div className="ask-bar">
+              <Icon name="alert" size={13} /> <span className="grow">{ask.text}</span>
+              <button className="btn danger sm" onClick={() => { const r = ask.run; setAsk(null); r(); }}>{ask.yes}</button>
+              <button className="btn ghost sm" onClick={() => setAsk(null)}>Vazgeç</button>
+            </div>
           )}
-          <section className="pane pane-agent">
-            {prefs.mode === "terminal"
-              ? <AgentTerminalPane ws={ws} agent={prefs.agent} yolo={prefs.yolo} />
-              : <AgentChatPane ws={ws} agent={prefs.agent} yolo={prefs.yolo} onTerminal={() => prefs.update({ mode: "terminal" })} />}
-          </section>
+          {err && <div className="err">{err}</div>}
+          <div className="wsv-panes">
+            <section className="pane pane-agent" hidden={tab !== "agent"}>
+              {prefs.mode === "terminal"
+                ? <AgentTerminalPane ws={ws} agent={prefs.agent} yolo={prefs.yolo} />
+                : <AgentChatPane ws={ws} agent={prefs.agent} yolo={prefs.yolo} onTerminal={() => prefs.update({ mode: "terminal" })} />}
+            </section>
+            {shells.filter((x) => started.current.has(x.id)).map((x) => (
+              <section key={x.id} className="pane pane-shell" hidden={tab !== `shell:${x.id}`}>
+                <div className="pane-head">
+                  <Icon name="terminal" size={12} /> <span className="mono ellipsis" title={ws.path}>{homeDir(ws.path)}</span>
+                  <span className="grow" />
+                  <button className="link tiny" onClick={() => split(x.id, "row")} title="Yan yana ikinci terminal">Sağa böl</button>
+                  <button className="link tiny" onClick={() => split(x.id, "col")} title="Alt alta ikinci terminal">Aşağı böl</button>
+                </div>
+                <div className={`shell-split ${x.dir}`}>
+                  {x.panes.map((k) => (
+                    <TerminalView key={k} workspaceId={ws.id} kind={k} bare onSplit={(d) => split(x.id, d)} onClose={() => closeShell(x.id, [k])} />
+                  ))}
+                </div>
+              </section>
+            ))}
+            {docs.map((d) => (
+              <section key={d} className="pane" hidden={tab !== d}>
+                {d.startsWith("file:")
+                  ? <FileEditor workspaceId={ws.id} path={docPath(d)} goto={goto?.path === docPath(d) ? goto : undefined} />
+                  : <PlainDiff workspaceId={ws.id} onOpenFile={openFile}
+                      src={d.startsWith("commit:") ? { kind: "commit", sha: docPath(d) } : { kind: "file", path: docPath(d), staged: d.startsWith("sdiff:") }} />}
+              </section>
+            ))}
+          </div>
         </div>
-        {s.rightPanel && <RightPanel key={ws.id} workspace={ws} embedded />}
+        {s.rightPanel && (
+          <WorkspaceSidebar
+            key={ws.id}
+            ws={ws}
+            onOpenFile={openFile}
+            onOpenDoc={openDoc}
+            onMoved={moved}
+            onShowAgent={(agent, mode) => { prefs.update({ ...(agent ? { agent } : {}), ...(mode ? { mode } : {}) }); setTab("agent"); }}
+            onShowShell={() => (shells[0] ? setTab(`shell:${shells[0].id}`) : newShell())}
+          />
+        )}
       </div>
     </div>
   );
@@ -110,10 +284,12 @@ function AgentTerminalPane({ ws, agent, yolo }: { ws: Workspace; agent: string; 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const running = term && term.alive;
-  const start = async (fresh: boolean) => {
+  // The app takes agent terminals with it when it closes; the agent can pick its conversation up again.
+  const canResume = !!info?.resume && s.runs.some((r) => r.workspace_id === ws.id && r.mode === "terminal" && r.model === `cli:${agent}`);
+  const start = async (fresh: boolean, resume = false) => {
     setBusy(true);
     setErr(null);
-    try { await api.startAgentTerminal(ws.id, agent, yolo, { fresh, prompt: prompt.trim() || undefined }); setPrompt(""); await s.refresh(); }
+    try { await api.startAgentTerminal(ws.id, agent, yolo, { fresh, resume, prompt: prompt.trim() || undefined }); setPrompt(""); await s.refresh(); }
     catch (e) { setErr(String(e)); }
     finally { setBusy(false); }
   };
@@ -133,7 +309,8 @@ function AgentTerminalPane({ ws, agent, yolo }: { ws: Workspace; agent: string; 
               <textarea rows={3} value={prompt} placeholder="İlk talimat (isteğe bağlı). Örn: Testleri çalıştır, kırık olanları düzelt" onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) start(false); }} />
               <div className="row">
-                <button className="btn primary" disabled={busy} onClick={() => start(false)}><Icon name="play" size={13} /> {busy ? "Başlatılıyor…" : "Başlat"}</button>
+                <button className="btn primary" disabled={busy} onClick={() => start(false)}><Icon name="play" size={13} /> {busy ? "Başlatılıyor…" : canResume ? "Yeni oturum" : "Başlat"}</button>
+                {canResume && <button className="btn" disabled={busy} onClick={() => start(false, true)} title="Ajanın bu klasördeki son konuşmasına devam eder"><Icon name="history" size={13} /> Kaldığı yerden sürdür</button>}
                 {term && !term.alive && <span className="muted tiny">Önceki {runningName} oturumu sona erdi.</span>}
               </div>
             </>

@@ -29,6 +29,7 @@ futures = "0.3"
 reqwest = { workspace = true, features = ["stream"] }
 tokio-tungstenite = "0.29"
 bytes = "1"
+trash = "5"
 
 [dev-dependencies]
 tempfile = "3"

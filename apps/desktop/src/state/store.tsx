@@ -1,3 +1,4 @@
+import { getSettings } from "./settings";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../api/client";
@@ -55,6 +56,9 @@ function usePersisted<T>(key: string, initial: T): [T, (f: (v: T) => T) => void]
   return [v, update];
 }
 
+/** A file to show in a workspace, asked for from outside it (command palette). */
+export interface PendingFile { workspaceId: string; path: string; line?: number }
+
 /** Left rail destinations. */
 export type View = "workspaces" | "activity" | "tasks" | "automations";
 
@@ -73,6 +77,10 @@ export interface Store {
   agentTerms: Record<string, AgentTerminal>;
   view: View;
   setView: (v: View) => void;
+  settingsPage: string;
+  pendingFile: PendingFile | null;
+  setPendingFile: (f: PendingFile | null) => void;
+  openSettings: (page: string) => void;
   settingsOpen: boolean;
   setSettingsOpen: (v: boolean) => void;
   user: User;
@@ -118,7 +126,10 @@ export type Dialog =
   | { kind: "newBot" }
   /** Local mode: add a project from this computer (browse / clone / create). */
   | { kind: "addProject"; step?: "browse" | "clone" | "create"; then?: "newBot" }
-  | { kind: "manageProjects" };
+  | { kind: "manageProjects" }
+  | { kind: "projectSettings"; projectId: string }
+  | { kind: "renameWorkspace"; workspaceId: string }
+  | { kind: "editBot"; botId: string };
 
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => {
@@ -132,6 +143,8 @@ export function StoreProvider({ user, server, local, children }: { user: User; s
   const [agentTerms, setAgentTerms] = useState<Record<string, AgentTerminal>>({});
   const [view, setView] = useState<View>("workspaces");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState("general");
+  const openSettings = useCallback((page: string) => { setSettingsPage(page); setSettingsOpen(true); }, []);
   const reloadAgents = useCallback(async (refresh = false) => { if (local) setAgents(await api.agents(refresh)); }, [local]);
   const [bots, setBots] = useState<Bot[]>([]);
   const [projectsDir, setProjectsDir] = useState("~/ade/projects");
@@ -141,8 +154,17 @@ export function StoreProvider({ user, server, local, children }: { user: User; s
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [online, setOnline] = useState(true);
-  const [tabs, setTabs] = useState<Tab[]>(local ? [] : [{ kind: "tasks" }]);
-  const [active, setActive] = useState(local ? "" : "tasks");
+  const tabsKey = `ade.tabs.${local ? "local" : server}`;
+  const [savedTabs] = useState<{ tabs: Tab[]; active: string }>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(tabsKey) ?? "null");
+      if (Array.isArray(v?.tabs)) return v;
+    } catch { /* start fresh */ }
+    return local ? { tabs: [], active: "" } : { tabs: [{ kind: "tasks" }], active: "tasks" };
+  });
+  const [tabs, setTabs] = useState<Tab[]>(savedTabs.tabs);
+  const [active, setActive] = useState(savedTabs.active);
+  useEffect(() => { localStorage.setItem(tabsKey, JSON.stringify({ tabs, active })); }, [tabsKey, tabs, active]);
   const [rightPanel, setRightPanel] = useState(true);
   const [notes, setNotes] = usePersisted<ReviewNote[]>(`ade.notes.${server}`, []);
   const [races, setRaces] = usePersisted<Race[]>(`ade.races.${server}`, []);
@@ -156,13 +178,30 @@ export function StoreProvider({ user, server, local, children }: { user: User; s
     return next;
   }), []);
   const loaded = useRef(false);
+  const missingWs = useRef(new Set<string>());
+  const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
 
   const reloadProjects = useCallback(async () => {
     const [ps, bs] = await Promise.all([api.projects(), local ? api.bots() : Promise.resolve([])]);
     setProjects(ps);
     setBots(bs);
-    const entries = await Promise.all(ps.map(async (p) => [p.id, await api.workspaces(p.id)] as const));
+    const entries = await Promise.all(ps.map(async (p) => [p.id, await api.workspaces(p.id, getSettings().scanExternal)] as const));
     setWorkspaces(Object.fromEntries(entries));
+    // Tabs of workspaces that no longer exist (deleted here or outside ADE).
+    const ids = new Set(entries.flatMap(([, ws]) => ws.map((w) => w.id)));
+    const missing = missingWs.current;
+    missingWs.current = new Set();
+    setTabs((ts) => {
+      // Gone twice in a row: a list fetched just before a workspace was created must not close its tab.
+      const next = ts.filter((t) => {
+        if (!("workspaceId" in t) || ids.has(t.workspaceId)) return true;
+        missingWs.current.add(t.workspaceId);
+        return !missing.has(t.workspaceId);
+      });
+      if (next.length === ts.length) return ts;
+      setActive((a) => (next.some((t) => tabKey(t) === a) ? a : next.length ? tabKey(next[next.length - 1]) : ""));
+      return next;
+    });
   }, [local]);
   useEffect(() => { if (local) api.info().then((i) => i.projects_dir && setProjectsDir(i.projects_dir)).catch(() => {}); }, [local]);
   const botProjectIds = useMemo(() => {
@@ -198,13 +237,20 @@ export function StoreProvider({ user, server, local, children }: { user: User; s
   // Light polling keeps the sidebar and task list live; run tabs use WebSockets.
   useEffect(() => {
     const t = setInterval(refresh, 2500);
-    return () => clearInterval(t);
-  }, [refresh]);
+    // Local mode: pick up worktrees made or removed outside ADE (and branch switches).
+    const w = local ? setInterval(() => { if (document.visibilityState === "visible") reloadProjects().catch(() => {}); }, 10000) : undefined;
+    const f = () => { if (local) reloadProjects().catch(() => {}); };
+    window.addEventListener("focus", f);
+    return () => { clearInterval(t); if (w) clearInterval(w); window.removeEventListener("focus", f); };
+  }, [refresh, reloadProjects, local]);
 
   const open = useCallback((t: Tab) => {
     const k = tabKey(t);
     setTabs((ts) => (ts.some((x) => tabKey(x) === k) ? ts : [...ts, t]));
     setActive(k);
+    // Tabs live in the workspaces view; opening one from elsewhere goes there.
+    setView("workspaces");
+    setSettingsOpen(false);
   }, []);
 
   const close = useCallback((k: string) => {
@@ -243,12 +289,19 @@ export function StoreProvider({ user, server, local, children }: { user: User; s
   );
 
   const value: Store = {
-    local, agents, reloadAgents, bots, projectsDir, botProjectIds, agentTerms, view, setView, settingsOpen, setSettingsOpen,
+    local, agents, reloadAgents, bots, projectsDir, botProjectIds, agentTerms, view, setView, settingsOpen, setSettingsOpen, settingsPage, openSettings, pendingFile, setPendingFile,
     user, server, projects, workspaces, runs, models, stats, online, tabs, active, rightPanel,
     currentWorkspace, currentProject, open, close, setRightPanel, refresh, reloadProjects, workspaceById, projectById,
     modelsFor, notes, setNotes, races, setRaces, dialog, setDialog, previewed, markPreviewed, chatSplit, setChatSplit,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** Ctrl+W: closes the open file or terminal inside the workspace first, then the workspace's own tab. */
+export function closeCurrentTab(s: Store) {
+  if (s.view !== "workspaces") return;
+  const ev = new CustomEvent("ade-close-inner", { cancelable: true, detail: s.active });
+  if (window.dispatchEvent(ev) && s.active) s.close(s.active);
 }
 
 // ── shared helpers ──

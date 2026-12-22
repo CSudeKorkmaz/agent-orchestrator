@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE TABLE IF NOT EXISTS bots (
   id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, identity TEXT NOT NULL, agent TEXT NOT NULL, host TEXT NOT NULL,
   project_id TEXT, workspace_id TEXT NOT NULL, own_project_id TEXT, created_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_runs_ws ON runs(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
 -- Audit log is append-only.
@@ -212,6 +213,9 @@ impl Db {
 
     pub fn update_project(&self, id: Uuid, u: &UpdateProject) -> anyhow::Result<()> {
         let c = self.c();
+        if let Some(n) = u.name.as_ref().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+            c.execute("UPDATE projects SET name=?2 WHERE id=?1", params![id.to_string(), n])?;
+        }
         if let Some(t) = &u.test_command {
             let t = if t.trim().is_empty() { None } else { Some(t.trim().to_string()) };
             c.execute("UPDATE projects SET test_command=?2 WHERE id=?1", params![id.to_string(), t])?;
@@ -320,6 +324,18 @@ impl Db {
             .optional()?)
     }
 
+    pub fn setting(&self, key: &str) -> anyhow::Result<Option<String>> {
+        Ok(self.c().query_row("SELECT value FROM app_settings WHERE key=?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    pub fn set_setting(&self, key: &str, value: Option<&str>) -> anyhow::Result<()> {
+        match value {
+            Some(v) => self.c().execute("INSERT INTO app_settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key, v])?,
+            None => self.c().execute("DELETE FROM app_settings WHERE key=?1", [key])?,
+        };
+        Ok(())
+    }
+
     pub fn bot_for_workspace(&self, ws: Uuid) -> anyhow::Result<Option<Bot>> {
         let c = self.c();
         Ok(c.query_row(
@@ -372,6 +388,47 @@ impl Db {
     pub fn set_archived(&self, id: Uuid, archived: bool) -> anyhow::Result<()> {
         let v = archived.then(now);
         self.c().execute("UPDATE workspaces SET archived_at=?2 WHERE id=?1", params![id.to_string(), v])?;
+        Ok(())
+    }
+
+    pub fn set_workspace_branch(&self, id: Uuid, branch: &str) -> anyhow::Result<()> {
+        self.c().execute("UPDATE workspaces SET branch=?2 WHERE id=?1", params![id.to_string(), branch])?;
+        Ok(())
+    }
+
+    /// Non-deleted workspaces of a project with their folder.
+    /// Name and base branch of the last workspace that lived at `path` (now forgotten).
+    pub fn last_workspace_at(&self, path: &str) -> anyhow::Result<Option<(String, String)>> {
+        Ok(self
+            .c()
+            .query_row(
+                "SELECT name, base_branch FROM workspaces WHERE path=?1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 1",
+                [path],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    pub fn workspace_paths(&self, project_id: Uuid) -> anyhow::Result<Vec<(Workspace, String)>> {
+        let c = self.c();
+        let mut s = c.prepare(
+            "SELECT id,project_id,name,branch,base_branch,created_by,created_at,path,archived_at FROM workspaces
+             WHERE project_id=?1 AND deleted_at IS NULL",
+        )?;
+        let v = s.query_map([project_id.to_string()], |r| { let w = ws_row(r)?; Ok((w.ws, w.path)) })?.collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
+    pub fn rename_workspace(&self, id: Uuid, name: &str) -> anyhow::Result<()> {
+        self.c().execute("UPDATE workspaces SET name=?2 WHERE id=?1", params![id.to_string(), name])?;
+        Ok(())
+    }
+
+    pub fn update_bot(&self, id: Uuid, name: &str, identity: &str, agent: &str) -> anyhow::Result<()> {
+        self.c().execute(
+            "UPDATE bots SET name=?2, identity=?3, agent=?4 WHERE id=?1",
+            params![id.to_string(), name, identity, agent],
+        )?;
         Ok(())
     }
 

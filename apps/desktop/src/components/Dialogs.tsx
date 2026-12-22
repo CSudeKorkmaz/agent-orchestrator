@@ -5,7 +5,7 @@ import { useStore } from "../state/store";
 import { issueName, issuePrompt, slugify, startTask } from "../state/tasks";
 import { getSettings } from "../state/settings";
 import { NewProject } from "./AdminView";
-import { AddProjectDialog, ManageProjectsDialog, NewBotDialog } from "./BotDialogs";
+import { AddProjectDialog, EditBotDialog, ManageProjectsDialog, NewBotDialog, ProjectSettingsDialog, RenameWorkspaceDialog } from "./BotDialogs";
 import { Icon } from "./icons";
 
 export default function Dialogs() {
@@ -25,6 +25,9 @@ export default function Dialogs() {
       {d.kind === "newBot" && <NewBotDialog />}
       {d.kind === "addProject" && <AddProjectDialog key={d.step ?? "start"} step={d.step} then={d.then} />}
       {d.kind === "manageProjects" && <ManageProjectsDialog />}
+      {d.kind === "projectSettings" && <ProjectSettingsDialog projectId={d.projectId} />}
+      {d.kind === "renameWorkspace" && <RenameWorkspaceDialog workspaceId={d.workspaceId} />}
+      {d.kind === "editBot" && <EditBotDialog botId={d.botId} />}
     </div>
   );
 }

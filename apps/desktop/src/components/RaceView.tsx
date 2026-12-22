@@ -62,7 +62,7 @@ export default function RaceView({ raceId }: { raceId: string }) {
   const cleanup = async () => {
     setConfirm(false);
     try {
-      for (const e of losers) await api.deleteWorkspace(e.workspaceId);
+      for (const e of losers) await api.deleteWorkspace(e.workspaceId, true);
       await s.reloadProjects();
       setMsg(`${losers.length} workspace silindi; kazanan workspace duruyor.`);
     } catch (x) {
@@ -124,7 +124,7 @@ export default function RaceView({ raceId }: { raceId: string }) {
         <div className="card race-clean">
           <div className="grow">
             <div className="card-title">Diğer denemeleri temizle</div>
-            <div className="muted tiny">Kazanmayan {losers.length} workspace ve branch'leri sunucudan silinir. Kazananı inceleyip commit/push edebilirsiniz.</div>
+            <div className="muted tiny">Kazanmayan {losers.length} workspace ve branch'leri, commit edilmemiş değişiklikleriyle birlikte kalıcı olarak silinir. Kazananı inceleyip commit/push edebilirsiniz.</div>
           </div>
           {confirm
             ? <button className="btn danger sm" onClick={cleanup}>Emin misiniz? Sil</button>

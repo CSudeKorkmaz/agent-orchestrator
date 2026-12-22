@@ -68,7 +68,7 @@ pub struct Session {
 }
 
 impl Session {
-    fn spawn(l: &Launch) -> anyhow::Result<Arc<Self>> {
+    fn spawn(l: &Launch, restored: Vec<u8>) -> anyhow::Result<Arc<Self>> {
         let pair = native_pty_system().openpty(PtySize { rows: 30, cols: 100, pixel_width: 0, pixel_height: 0 })?;
         let mut cmd = CommandBuilder::new(&l.program);
         cmd.args(&l.args);
@@ -97,7 +97,7 @@ impl Session {
             master: Mutex::new(pair.master),
             writer: Mutex::new(writer),
             child: Mutex::new(child),
-            out: Mutex::new((VecDeque::with_capacity(SCROLLBACK), tx)),
+            out: Mutex::new((VecDeque::from(restored), tx)),
             alive: Arc::new(AtomicBool::new(true)),
             launch: l.clone(),
             activity: Mutex::new((Instant::now(), 0, String::new())),
@@ -138,6 +138,18 @@ impl Session {
         Ok(s)
     }
 
+    /// A program is running in the shell (it is not just waiting at its prompt).
+    pub fn busy(&self) -> bool {
+        #[cfg(unix)]
+        {
+            let front = self.master.lock().unwrap().process_group_leader();
+            let shell = self.child.lock().unwrap().process_id();
+            self.alive.load(Ordering::SeqCst) && matches!((front, shell), (Some(f), Some(s)) if f != s as i32)
+        }
+        #[cfg(not(unix))]
+        false
+    }
+
     fn kill(&self) {
         let mut c = self.child.lock().unwrap();
         let _ = c.kill();
@@ -165,12 +177,55 @@ pub type Key = (Uuid, String);
 
 pub struct PtyManager {
     local: bool,
-    sessions: Mutex<HashMap<Key, Arc<Session>>>,
+    sessions: Arc<Mutex<HashMap<Key, Arc<Session>>>>,
+    /// Where shells' output is kept between app starts (local mode).
+    dir: PathBuf,
 }
 
 impl PtyManager {
-    pub fn new(local: bool) -> Self {
-        Self { local, sessions: Mutex::default() }
+    pub fn new(local: bool, dir: PathBuf) -> Self {
+        let m = Self { local, sessions: Default::default(), dir };
+        if local {
+            m.keep_saving();
+        }
+        m
+    }
+
+    /// Writes changed shell output to disk every few seconds; the app may be
+    /// closed at any moment and takes its shells with it.
+    fn keep_saving(&self) {
+        let (sessions, dir) = (Arc::downgrade(&self.sessions), self.dir.clone());
+        std::thread::spawn(move || {
+            let mut saved: HashMap<Key, u64> = HashMap::new();
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                let Some(map) = sessions.upgrade() else { return };
+                let list: Vec<_> = map.lock().unwrap().iter().filter(|(k, _)| k.1 != "agent").map(|(k, s)| (k.clone(), s.clone())).collect();
+                for (k, s) in list {
+                    let bytes = s.activity.lock().unwrap().1;
+                    if bytes == 0 || saved.get(&k) == Some(&bytes) {
+                        continue;
+                    }
+                    let data: Vec<u8> = s.out.lock().unwrap().0.iter().copied().collect();
+                    // Under the map's lock, so a tab closed meanwhile does not get its file back.
+                    let g = map.lock().unwrap();
+                    if g.get(&k).is_some_and(|x| Arc::ptr_eq(x, &s)) {
+                        if let Err(e) = write_private(&dir, &file_name(&k), &data) {
+                            tracing::warn!("could not save terminal output: {e}");
+                        }
+                        saved.insert(k, bytes);
+                    }
+                }
+            }
+        });
+    }
+
+    fn saved_output(&self, key: &Key) -> Vec<u8> {
+        if !self.local || key.1 == "agent" {
+            return vec![];
+        }
+        let Ok(b) = std::fs::read(self.dir.join(file_name(key))) else { return vec![] };
+        restorable(&b)
     }
 
     pub fn shell_launch(&self, cwd: &PathBuf, home: &PathBuf) -> Launch {
@@ -196,7 +251,9 @@ impl PtyManager {
             }
             s.kill();
         }
-        let s = Session::spawn(launch)?;
+        // First start since the app opened: show what the shell printed last time.
+        let old = if m.contains_key(&key) { vec![] } else { self.saved_output(&key) };
+        let s = Session::spawn(launch, old)?;
         m.insert(key, s.clone());
         Ok(s)
     }
@@ -215,12 +272,21 @@ impl PtyManager {
                 s.kill();
             }
         }
+        // Shells saved earlier may not have been opened since the app started.
+        let prefix = format!("{ws}-");
+        for e in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if e.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
     }
 
     pub fn close_one(&self, key: &Key) {
-        if let Some(s) = self.sessions.lock().unwrap().remove(key) {
+        let mut m = self.sessions.lock().unwrap();
+        if let Some(s) = m.remove(key) {
             s.kill();
         }
+        let _ = std::fs::remove_file(self.dir.join(file_name(key)));
     }
 
     /// Attaches to terminal `key`, starting it with `launch` when it is not running.
@@ -283,6 +349,63 @@ impl PtyManager {
     }
 }
 
+fn file_name(k: &Key) -> String {
+    format!("{}-{}.log", k.0, k.1)
+}
+
+/// Terminal output can hold secrets: readable by the user only.
+fn write_private(dir: &std::path::Path, name: &str, data: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!("{name}.tmp"));
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    o.open(&tmp)?.write_all(data)?;
+    std::fs::rename(tmp, dir.join(name))
+}
+
+/// Saved output made safe to show again: questions to the terminal are taken
+/// out (their answers would be typed into the new shell) and modes left on by a
+/// program that was running are switched off.
+fn restorable(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(b.len() + 128);
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == 0x1b && i + 1 < b.len() {
+            let end = match b[i + 1] {
+                b'[' => (i + 2..b.len()).find(|j| (0x40..=0x7e).contains(&b[*j])),
+                b']' | b'P' => (i + 2..b.len()).find(|j| b[*j] == 7 || (b[*j] == b'\\' && b[*j - 1] == 0x1b)),
+                _ => Some(i + 1),
+            };
+            let Some(end) = end else { break }; // cut off mid-sequence
+            let seq = &b[i..=end];
+            let asks = match b[i + 1] {
+                b'[' => matches!(b[end], b'c' | b'n') || seq.ends_with(b"$p") || (b[end] == b'u' && seq.contains(&b'?')) || (b[end] == b'q' && seq.contains(&b'>')),
+                b']' => seq.contains(&b'?'),
+                b'P' => true,
+                _ => false,
+            };
+            if !asks {
+                out.extend_from_slice(seq);
+            }
+            i = end + 1;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    if !out.is_empty() {
+        // Only when a full-screen program was on: otherwise this moves the cursor over the old output.
+        let last = |s: &[u8]| out.windows(s.len()).rposition(|w| w == s);
+        if last(b"\x1b[?1049h") > last(b"\x1b[?1049l") {
+            out.extend_from_slice(b"\x1b[?1049l");
+        }
+        out.extend_from_slice(b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[0m\r\n\x1b[2m--- onceki oturum, uygulama kapaninca sona erdi ---\x1b[0m\r\n");
+    }
+    out
+}
+
 /// Removes ANSI escape sequences (CSI, OSC, charset selects) for status matching.
 pub fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -327,6 +450,15 @@ pub fn strip_ansi(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn restores_without_questions() {
+        let r = super::restorable(b"\x1b[32mok\x1b[0m\x1b[6n\x1b[c\x1b]11;?\x07\x1b]0;t\x07son\x1b[3");
+        let s = String::from_utf8(r).unwrap();
+        assert!(s.starts_with("\x1b[32mok\x1b[0m\x1b]0;t\x07son\x1b[?1000l"), "{s:?}");
+        assert!(String::from_utf8(super::restorable(b"\x1b[?1049hvim")).unwrap().contains("vim\x1b[?1049l"));
+        assert!(super::restorable(b"").is_empty());
+    }
+
     #[test]
     fn strips_ansi() {
         assert_eq!(super::strip_ansi("\x1b[32mok\x1b[0m\r\n").replace(' ', ""), "ok\n");

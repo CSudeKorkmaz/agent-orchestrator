@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { THEME_LABEL, updateSettings, useSettings } from "../state/settings";
+import { THEME_LABEL, stepZoom, updateSettings, useSettings } from "../state/settings";
 import type { Theme } from "../state/settings";
-import { tabKey, useStore } from "../state/store";
+import { closeCurrentTab, tabKey, useStore } from "../state/store";
 import type { View } from "../state/store";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
@@ -17,6 +17,7 @@ const NAV: { v: View; icon: IconName; label: string }[] = [
 export default function Rail({ onSearch }: { onSearch: () => void }) {
   const s = useStore();
   const [menu, setMenu] = useState(false);
+  const st = useSettings();
   const waiting = s.runs.filter((r) => r.status === "awaiting_approval" || r.status === "idle").length;
   return (
     <nav className="rail">
@@ -25,7 +26,7 @@ export default function Rail({ onSearch }: { onSearch: () => void }) {
         {menu && <AppMenu onClose={() => setMenu(false)} onSearch={onSearch} />}
       </div>
       <div className="rail-sep" />
-      {NAV.map((n) => (
+      {NAV.filter((n) => (n.v !== "activity" || st.railActivity) && (n.v !== "tasks" || st.railTasks) && (n.v !== "automations" || st.railAutomations)).map((n) => (
         <button key={n.v} className={`rail-btn ${s.view === n.v ? "on" : ""}`} title={n.label} onClick={() => s.setView(n.v)}>
           <Icon name={n.icon} size={18} />
           {n.v === "activity" && waiting > 0 && <span className="rail-badge">{waiting}</span>}
@@ -58,10 +59,6 @@ function AppMenu({ onClose, onSearch }: { onClose: () => void; onSearch: () => v
     return () => { window.removeEventListener("mousedown", h); window.removeEventListener("keydown", k); };
   }, [onClose]);
   const exec = (cmd: string) => () => { document.execCommand(cmd); };
-  const zoom = (d: number | null) => () => {
-    const cur = parseFloat(document.documentElement.style.zoom || "1");
-    document.documentElement.style.zoom = String(d === null ? 1 : Math.min(1.6, Math.max(0.7, cur + d)));
-  };
   const activeTab = s.tabs.find((t) => tabKey(t) === s.active);
   const menus: Record<string, Item[]> = {
     Dosya: [
@@ -87,9 +84,9 @@ function AppMenu({ onClose, onSearch }: { onClose: () => void; onSearch: () => v
       "sep",
       ...(["dark", "light", "contrast"] as Theme[]).map((t) => ({ label: `Tema: ${THEME_LABEL[t]}`, checked: st.theme === t, run: () => updateSettings({ theme: t }) })),
       "sep",
-      { label: "Yakınlaştır", keys: "Ctrl +", run: zoom(0.1) },
-      { label: "Uzaklaştır", keys: "Ctrl −", run: zoom(-0.1) },
-      { label: "Gerçek boyut", keys: "Ctrl 0", run: zoom(null) },
+      { label: "Yakınlaştır", keys: "Ctrl +", run: () => stepZoom(1) },
+      { label: "Uzaklaştır", keys: "Ctrl −", run: () => stepZoom(-1) },
+      { label: "Gerçek boyut", keys: "Ctrl 0", run: () => stepZoom(0) },
     ],
     Pencere: [
       ...s.tabs.slice(0, 10).map((t) => ({
@@ -98,7 +95,7 @@ function AppMenu({ onClose, onSearch }: { onClose: () => void; onSearch: () => v
         run: () => { s.setView("workspaces"); s.open(t); },
       })),
       ...(s.tabs.length ? ["sep" as const] : []),
-      { label: "Sekmeyi kapat", keys: "Ctrl W", disabled: !activeTab, run: () => activeTab && s.close(tabKey(activeTab)) },
+      { label: "Sekmeyi kapat", keys: "Ctrl W", disabled: !activeTab, run: () => closeCurrentTab(s) },
       { label: "Tam ekran", keys: "F11", run: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) },
     ],
   };

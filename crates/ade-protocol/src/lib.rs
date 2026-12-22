@@ -100,6 +100,22 @@ pub struct Workspace {
 pub struct CreateWorkspace {
     pub name: Option<String>,
     pub base_branch: Option<String>,
+    /// Prefix for the new branch, e.g. "feature" → "feature/<name>".
+    #[serde(default)]
+    pub branch_prefix: Option<String>,
+}
+
+/// User overrides for launching an agent CLI.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct AgentOverride {
+    /// Executable name or absolute path; empty = detect.
+    #[serde(default)]
+    pub command: String,
+    /// Extra arguments, added before ADE's own.
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -167,6 +183,9 @@ pub struct UsageRow {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommitRequest {
     pub message: String,
+    /// Commit only what is staged; otherwise every change.
+    #[serde(default)]
+    pub staged_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -278,6 +297,9 @@ pub struct AgentInfo {
     /// Has a "skip permission prompts" mode.
     pub yolo: bool,
     pub install_hint: String,
+    /// Can continue its last conversation in a folder.
+    #[serde(default)]
+    pub resume: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -288,6 +310,9 @@ pub struct StartAgentTerminal {
     /// Restart even if the agent is already running.
     #[serde(default)]
     pub fresh: bool,
+    /// Continue the agent's last conversation in this workspace.
+    #[serde(default)]
+    pub resume: bool,
     /// First instruction, passed to the agent on start.
     #[serde(default)]
     pub prompt: Option<String>,
@@ -318,6 +343,13 @@ pub struct Bot {
     pub project_id: Option<Uuid>,
     pub workspace_id: Uuid,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UpdateBot {
+    pub name: Option<String>,
+    pub identity: Option<String>,
+    pub agent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -432,6 +464,8 @@ pub struct IssuedKey {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateProject {
+    #[serde(default)]
+    pub name: Option<String>,
     pub test_command: Option<String>,
     pub allow_external_llm: Option<bool>,
     pub approval_mode: Option<ApprovalMode>,

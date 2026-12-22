@@ -50,6 +50,26 @@ const KNOWN: &[Spec] = &[
     Spec { id: "amp", name: "Amp", bins: &["amp"], chat: false, install: "npm i -g @sourcegraph/amp" },
 ];
 
+/// Turns "not signed in" failures into what the user should do.
+fn explain(agent: &str, msg: &str) -> String {
+    let m = msg.to_lowercase();
+    let signed_out = ["not logged in", "/login", "please log in", "agent login", "authentication required", "unauthorized", "invalid api key", "not authenticated", "login required"]
+        .iter()
+        .any(|p| m.contains(p));
+    if !signed_out {
+        return msg.to_string();
+    }
+    let (name, how) = match agent {
+        "claude" => ("Claude Code", "bir terminalde `claude` yazıp açılan ekranda /login komutunu çalıştırın"),
+        "cursor" => ("Cursor Agent", "bir terminalde `cursor-agent login` çalıştırın"),
+        "codex" => ("Codex", "bir terminalde `codex login` çalıştırın"),
+        "gemini" => ("Gemini CLI", "bir terminalde `gemini` yazıp oturum açın"),
+        "opencode" => ("OpenCode", "bir terminalde `opencode auth login` çalıştırın"),
+        _ => ("Ajan", "ajanın kendi giriş komutunu bir terminalde çalıştırın"),
+    };
+    format!("{name} bu bilgisayarda oturum açmamış. Giriş yapmak için {how}, sonra mesajı tekrar gönderin. (Ajanın mesajı: {})", msg.trim())
+}
+
 pub fn is_known(id: &str) -> bool {
     spec(id).is_some()
 }
@@ -147,6 +167,15 @@ fn prompt_args(agent: &str, prompt: &str) -> Vec<String> {
         "aider" => vec!["--message".into(), prompt.into()],
         "goose" => vec![],
         _ => vec![prompt.into()],
+    }
+}
+
+/// Arguments that continue the agent's last conversation in its folder.
+fn resume_args(agent: &str) -> &'static [&'static str] {
+    match agent {
+        "claude" | "cursor" | "opencode" => &["--continue"],
+        "codex" => &["resume", "--last"],
+        _ => &[],
     }
 }
 
@@ -524,6 +553,8 @@ struct Term {
     agent: String,
     yolo: bool,
     status: RunStatus,
+    /// Still drawing its first screen, with no instruction given: that is not work.
+    booting: bool,
 }
 
 pub struct Agents {
@@ -571,7 +602,7 @@ impl Agents {
         }
         let mut v = vec![];
         for s in KNOWN {
-            let path = s.bins.iter().find_map(|b| which(b));
+            let path = self.resolve(s);
             let ver = match &path {
                 Some(p) => version(p).await,
                 None => None,
@@ -584,6 +615,7 @@ impl Agents {
                 version: ver,
                 chat: s.chat,
                 yolo: has_yolo(s.id),
+                resume: !resume_args(s.id).is_empty(),
                 install_hint: s.install.into(),
             });
         }
@@ -596,7 +628,42 @@ impl Agents {
             bail!("CLI agents run only in the desktop app (local mode)");
         }
         let s = spec(agent).ok_or_else(|| anyhow!("unknown agent '{agent}'"))?;
-        s.bins.iter().find_map(|b| which(b)).ok_or_else(|| anyhow!("{} is not installed ({})", s.name, s.install))
+        let o = self.agent_override(agent);
+        if !o.command.trim().is_empty() {
+            return self.resolve(s).ok_or_else(|| anyhow!("{}: '{}' bulunamadı (Ayarlar → Ajanlar'daki komutu kontrol edin)", s.name, o.command.trim()));
+        }
+        self.resolve(s).ok_or_else(|| anyhow!("{} is not installed ({})", s.name, s.install))
+    }
+
+    /// The executable: the user's command override when set, else the first known binary on PATH.
+    fn resolve(&self, s: &Spec) -> Option<PathBuf> {
+        let o = self.agent_override(s.id);
+        let c = o.command.trim();
+        if !c.is_empty() {
+            let p = PathBuf::from(shellexpand_home(c));
+            return if p.is_absolute() { p.is_file().then_some(p) } else { which(c) };
+        }
+        s.bins.iter().find_map(|b| which(b))
+    }
+
+    pub fn agent_override(&self, agent: &str) -> ade_protocol::AgentOverride {
+        self.db
+            .setting(&format!("agent.{agent}"))
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_str(&v).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn set_agent_override(&self, agent: &str, o: &ade_protocol::AgentOverride) -> anyhow::Result<()> {
+        let key = format!("agent.{agent}");
+        if *o == ade_protocol::AgentOverride::default() {
+            self.db.set_setting(&key, None)?;
+        } else {
+            self.db.set_setting(&key, Some(&serde_json::to_string(o)?))?;
+        }
+        *self.cache.lock().unwrap() = None;
+        Ok(())
     }
 
     pub fn chat_capable(&self, agent: &str) -> anyhow::Result<()> {
@@ -607,8 +674,10 @@ impl Agents {
         Ok(())
     }
 
-    fn env(&self) -> Vec<(String, String)> {
-        vec![("PATH".into(), augmented_path())]
+    fn env(&self, agent: &str) -> Vec<(String, String)> {
+        let mut v = vec![("PATH".into(), augmented_path())];
+        v.extend(self.agent_override(agent).env.into_iter());
+        v
     }
 
     /// Snapshot the worktree as a checkpoint of `run` when it changed since the last one.
@@ -649,7 +718,8 @@ impl Agents {
             let bot = self.db.bot_for_workspace(st.workspace_id)?;
             prompt = with_identity(bot.as_ref(), Some(&prompt)).unwrap_or(prompt);
         }
-        let args = chat_args(&agent, &prompt, st.agent_session.as_deref(), st.yolo)?;
+        let mut args = self.agent_override(&agent).args;
+        args.extend(chat_args(&agent, &prompt, st.agent_session.as_deref(), st.yolo)?);
         let token = CancellationToken::new();
         if !self.runs.mark_active(run, st.workspace_id, token.clone()) {
             bail!("run is already active");
@@ -688,7 +758,7 @@ impl Agents {
         }
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(args).current_dir(root).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-        for (k, v) in self.env() {
+        for (k, v) in self.env(agent) {
             cmd.env(k, v);
         }
         // Some CLIs (OpenCode) take their project folder from $PWD, not the real cwd.
@@ -740,11 +810,11 @@ impl Agents {
             self.runs.emit(run, EventKind::AssistantText { text: clip(parser.raw.trim().to_string(), 8000) })?;
         }
         if let Some(f) = failed {
-            return Ok(Some(f));
+            return Ok(Some(explain(agent, &f)));
         }
         if !status.success() {
             let tail: String = stderr.trim().lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
-            return Ok(Some(if tail.is_empty() { format!("agent exited with {status}") } else { tail }));
+            return Ok(Some(explain(agent, &if tail.is_empty() { format!("agent exited with {status}") } else { tail })));
         }
         Ok(None)
     }
@@ -770,7 +840,7 @@ impl Agents {
     }
 
     /// Starts the agent's TUI in the workspace's agent terminal (or returns the running one).
-    pub async fn start_terminal(&self, ws: Uuid, agent: &str, yolo: bool, fresh: bool, prompt: Option<&str>, user: Uuid) -> anyhow::Result<AgentTerminal> {
+    pub async fn start_terminal(&self, ws: Uuid, agent: &str, yolo: bool, fresh: bool, resume: bool, prompt: Option<&str>, user: Uuid) -> anyhow::Result<AgentTerminal> {
         let prompt = prompt.map(str::trim).filter(|p| !p.is_empty());
         let bin = self.binary(agent)?;
         let w = self.db.workspace(ws)?.context("workspace not found")?;
@@ -790,7 +860,8 @@ impl Agents {
         }
         let root = PathBuf::from(&w.path);
         let bot = self.db.bot_for_workspace(ws)?;
-        let first = with_identity(bot.as_ref(), prompt);
+        // A continued conversation already knows who the bot is.
+        let first = if resume { prompt.map(str::to_string) } else { with_identity(bot.as_ref(), prompt) };
         let s = spec(agent).unwrap();
         let title = prompt.map(str::to_string).unwrap_or_else(|| format!("{} (terminal)", s.name));
         let mut st = RunState::new(Uuid::new_v4(), ws, w.ws.project_id, user, format!("cli:{agent}"), title);
@@ -804,7 +875,11 @@ impl Agents {
         let launch = Launch {
             program: bin.to_string_lossy().into_owned(),
             args: {
-                let mut a = terminal_args(agent, yolo);
+                let mut a = self.agent_override(agent).args;
+                if resume {
+                    a.extend(resume_args(agent).iter().map(|x| x.to_string()));
+                }
+                a.extend(terminal_args(agent, yolo));
                 if let Some(p) = first.as_deref() {
                     a.extend(prompt_args(agent, p));
                 }
@@ -813,7 +888,7 @@ impl Agents {
             cwd: root,
             home,
             inherit_env: true,
-            extra_env: self.env(),
+            extra_env: self.env(agent),
         };
         // The previous agent terminal's run ends with it.
         if let Some(old) = self.terms.lock().unwrap().remove(&ws) {
@@ -823,7 +898,7 @@ impl Agents {
         if let Some(p) = prompt {
             self.runs.emit(st.id, EventKind::UserMessage { text: p.to_string() })?;
         }
-        self.terms.lock().unwrap().insert(ws, Term { run_id: st.id, agent: agent.into(), yolo, status: RunStatus::Idle });
+        self.terms.lock().unwrap().insert(ws, Term { run_id: st.id, agent: agent.into(), yolo, status: RunStatus::Idle, booting: prompt.is_none() });
         Ok(self.terminal(ws).unwrap())
     }
 
@@ -857,7 +932,15 @@ impl Agents {
         let terms: Vec<(Uuid, Uuid, RunStatus)> = self.terms.lock().unwrap().iter().map(|(w, t)| (*w, t.run_id, t.status)).collect();
         for (ws, run, prev) in terms {
             let Some(sess) = self.ptys.get(&Self::key(ws)) else { continue };
-            let next = classify(&sess.activity(), now, prev);
+            let act = sess.activity();
+            let mut next = classify(&act, now, prev);
+            if let Some(t) = self.terms.lock().unwrap().get_mut(&ws).filter(|t| t.booting) {
+                match next {
+                    RunStatus::Executing => next = prev,
+                    _ if act.bytes > 0 && now.duration_since(act.last_output) > Duration::from_secs(2) => t.booting = false,
+                    _ => {}
+                }
+            }
             if next == prev {
                 continue;
             }
@@ -926,5 +1009,12 @@ mod tests {
         assert_eq!(classify(&act(10_000, "> "), now, RunStatus::Executing), RunStatus::Idle);
         assert_eq!(classify(&act(2_000, "Do you want to proceed?\n❯ 1. Yes"), now, RunStatus::Executing), RunStatus::AwaitingApproval);
         assert_eq!(classify(&act(2_000, "Reading… (esc to interrupt)"), now, RunStatus::Idle), RunStatus::Executing);
+    }
+}
+
+fn shellexpand_home(p: &str) -> String {
+    match (p.strip_prefix("~/"), std::env::var("HOME")) {
+        (Some(rest), Ok(h)) => format!("{h}/{rest}"),
+        _ => p.to_string(),
     }
 }
