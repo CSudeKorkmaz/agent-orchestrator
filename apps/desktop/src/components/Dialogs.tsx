@@ -78,9 +78,9 @@ function NewTaskDialog({ projectId }: { projectId?: string }) {
   if (s.projects.length === 0) {
     return (
       <div className="modal">
-        <div className="modal-head"><h2>Yeni görev</h2></div>
-        <p className="muted">Önce bir depo eklenmeli.</p>
-        {s.user.is_admin && <button className="btn primary" onClick={() => s.setDialog({ kind: "addRepo" })}><Icon name="plus" size={13} /> Depo ekle</button>}
+        <div className="modal-head"><h2>New task</h2></div>
+        <p className="muted">Add a repository first.</p>
+        {s.user.is_admin && <button className="btn primary" onClick={() => s.setDialog({ kind: "addRepo" })}><Icon name="plus" size={13} /> Add repository</button>}
       </div>
     );
   }
@@ -88,26 +88,26 @@ function NewTaskDialog({ projectId }: { projectId?: string }) {
   return (
     <div className="modal wide">
       <div className="modal-head">
-        <h2>Yeni görev</h2>
-        <span className="muted tiny">Ayrı bir workspace (kendi branch'i) açılır ve ajan orada çalışır.</span>
+        <h2>New task</h2>
+        <span className="muted tiny">A separate workspace (with its own branch) is created and the agent works there.</span>
         <span className="grow" />
-        <button className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        <button className="ibtn" onClick={() => s.setDialog(null)} title="Close (Esc)"><Icon name="x" size={15} /></button>
       </div>
 
       <div className="grid2">
-        <label>Proje
+        <label>Project
           <select value={pid} onChange={(e) => setPid(e.target.value)}>
             {s.projects.filter((p) => !s.botProjectIds.has(p.id) || p.id === pid).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
-        <label>Hangi branch'ten
+        <label>Base branch
           <input value={base} onChange={(e) => setBase(e.target.value)} />
         </label>
       </div>
 
       <div className="seg">
-        <button className={tab === "write" ? "on" : ""} onClick={() => setTab("write")}><Icon name="edit" size={12} /> Görevi yaz</button>
-        <button className={tab === "issues" ? "on" : ""} onClick={() => setTab("issues")}><Icon name="list" size={12} /> Issue'dan seç</button>
+        <button className={tab === "write" ? "on" : ""} onClick={() => setTab("write")}><Icon name="edit" size={12} /> Write the task</button>
+        <button className={tab === "issues" ? "on" : ""} onClick={() => setTab("issues")}><Icon name="list" size={12} /> Pick an issue</button>
       </div>
 
       {tab === "issues" && project && <IssuePicker projectId={project.id} onPick={chooseIssue} />}
@@ -118,39 +118,39 @@ function NewTaskDialog({ projectId }: { projectId?: string }) {
             <div className="issue-pill">
               <span className="chip">{SOURCE_TR[issue.source]} {issue.key}</span>
               <span className="grow ellipsis">{issue.title}</span>
-              <button className="link tiny" onClick={() => { setIssue(null); setPrompt(""); }}>Kaldır</button>
+              <button className="link tiny" onClick={() => { setIssue(null); setPrompt(""); }}>Remove</button>
             </div>
           )}
-          <label>Ajana talimat
+          <label>Instructions for the agent
             <textarea rows={7} autoFocus value={prompt} onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Ne yapılmasını istiyorsunuz? Örn: Giriş sayfasında yanlış şifrede hata mesajı görünmüyor, düzelt."
+              placeholder="What should be done? E.g. The login page shows no error message for a wrong password, fix it."
               onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); }} />
           </label>
           <div className="grid2">
-            <label>Görev / workspace adı
+            <label>Task / workspace name
               <input value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} placeholder="fix-login-bug" />
             </label>
             <div className="field">
-              <div className="field-label">Ajan modeli {picked.length > 1 && <span className="chip"><Icon name="race" size={11} /> {picked.length} model yarışacak</span>}</div>
+              <div className="field-label">Agent model {picked.length > 1 && <span className="chip"><Icon name="race" size={11} /> {picked.length} models will race</span>}</div>
               <div className="race-models">
                 {models.map((m) => (
-                  <label key={m.id} className={`race-model ${picked.includes(m.id) ? "on" : ""}`} title="Ctrl+tık: birden fazla model seçip yarıştırın"
+                  <label key={m.id} className={`race-model ${picked.includes(m.id) ? "on" : ""}`} title="Ctrl+click: pick several models and race them"
                     onClick={(e) => { e.preventDefault(); toggleModel(m.id, e.ctrlKey || e.metaKey || picked.length > 1); }}>
                     <input type="checkbox" readOnly checked={picked.includes(m.id)} />
                     <Icon name={m.external ? "globe" : "lock"} size={12} /> {m.display_name}
                   </label>
                 ))}
               </div>
-              <div className="muted tiny">Birden fazla seçerseniz (Ctrl+tık) aynı görev her modele ayrı workspace'te verilir ve sonuçları karşılaştırırsınız.</div>
+              <div className="muted tiny">If you pick more than one (Ctrl+click), each model gets the same task in its own workspace and you compare the results.</div>
             </div>
           </div>
-          {models.length === 0 && <div className="err">Bu proje için kullanılabilir model yok.</div>}
+          {models.length === 0 && <div className="err">No models available for this project.</div>}
           {err && <div className="err">{err}</div>}
           <div className="row">
-            <span className="muted tiny grow">Ctrl+Enter ile başlat</span>
-            <button className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>
+            <span className="muted tiny grow">Ctrl+Enter to start</span>
+            <button className="btn ghost" onClick={() => s.setDialog(null)}>Cancel</button>
             <button className="btn primary" disabled={busy || !prompt.trim() || picked.length === 0} onClick={submit}>
-              {busy ? <><span className="spin sm" /> Hazırlanıyor…</> : picked.length > 1 ? <><Icon name="race" size={13} /> Yarıştır</> : <><Icon name="play" size={13} /> Başlat</>}
+              {busy ? <><span className="spin sm" /> Preparing…</> : picked.length > 1 ? <><Icon name="race" size={13} /> Race</> : <><Icon name="play" size={13} /> Start</>}
             </button>
           </div>
         </>
@@ -177,7 +177,7 @@ function IssuePicker({ projectId, onPick }: { projectId: string; onPick: (i: Iss
   return (
     <div className="issue-picker">
       <div className="row">
-        <div className="search-in grow"><Icon name="search" size={13} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Issue ara…" /></div>
+        <div className="search-in grow"><Icon name="search" size={13} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search issues…" /></div>
         {list && list.source !== "none" && <span className="chip">{SOURCE_TR[list.source]}</span>}
         {loading && <span className="spin sm" />}
       </div>
@@ -197,7 +197,7 @@ function IssuePicker({ projectId, onPick }: { projectId: string; onPick: (i: Iss
             <Icon name="chevronRight" size={13} className="muted" />
           </button>
         ))}
-        {list && !list.note && issues.length === 0 && <div className="muted pad">Açık issue yok.</div>}
+        {list && !list.note && issues.length === 0 && <div className="muted pad">No open issues.</div>}
       </div>
     </div>
   );
@@ -209,15 +209,14 @@ function AddRepoDialog() {
   return (
     <div className="modal wide">
       <div className="modal-head">
-        <h2>Depo ekle</h2>
+        <h2>Add repository</h2>
         <span className="grow" />
-        <button className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        <button className="ibtn" onClick={() => s.setDialog(null)} title="Close (Esc)"><Icon name="x" size={15} /></button>
       </div>
       <div className="note-box">
         <Icon name="alert" size={13} />
         <span>
-          Ajanlar sunucuda çalışır; bilgisayarınızdaki bir klasörü doğrudan göremez. Yerel projenizi önce şirketin git sunucusuna
-          (GitLab/GitHub/Gitea) gönderin ve adresini girin. Sunucuda zaten duran bir depo için sunucudaki yolu da yazabilirsiniz.
+          Agents run on the server and cannot see folders on your computer directly. Push your local project to your company's git server (GitLab/GitHub/Gitea) first, then enter its address. For a repository already on the server you can also enter its path there.
         </span>
       </div>
       <NewProject done={() => s.setDialog(null)} />

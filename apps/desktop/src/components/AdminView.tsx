@@ -10,13 +10,13 @@ export default function AdminView() {
   const [sec, setSec] = useState<Section>("users");
   return (
     <div className="page">
-      <div className="page-head"><h1>Yönetim</h1></div>
+      <div className="page-head"><h1>Administration</h1></div>
       <div className="seg big">
-        <button className={sec === "users" ? "on" : ""} onClick={() => setSec("users")}><Icon name="user" size={14} /> Kullanıcılar</button>
-        <button className={sec === "projects" ? "on" : ""} onClick={() => setSec("projects")}><Icon name="folder" size={14} /> Projeler</button>
-        <button className={sec === "models" ? "on" : ""} onClick={() => setSec("models")}><Icon name="cpu" size={14} /> Modeller</button>
-        <button className={sec === "usage" ? "on" : ""} onClick={() => setSec("usage")}><Icon name="zap" size={14} /> Kullanım</button>
-        <button className={sec === "audit" ? "on" : ""} onClick={() => setSec("audit")}><Icon name="list" size={14} /> Denetim kaydı</button>
+        <button className={sec === "users" ? "on" : ""} onClick={() => setSec("users")}><Icon name="user" size={14} /> Users</button>
+        <button className={sec === "projects" ? "on" : ""} onClick={() => setSec("projects")}><Icon name="folder" size={14} /> Projects</button>
+        <button className={sec === "models" ? "on" : ""} onClick={() => setSec("models")}><Icon name="cpu" size={14} /> Models</button>
+        <button className={sec === "usage" ? "on" : ""} onClick={() => setSec("usage")}><Icon name="zap" size={14} /> Usage</button>
+        <button className={sec === "audit" ? "on" : ""} onClick={() => setSec("audit")}><Icon name="list" size={14} /> Audit log</button>
       </div>
       {sec === "users" && <Users />}
       {sec === "projects" && <Projects />}
@@ -46,32 +46,32 @@ function Users() {
     <div className="admin-sec">
       <form className="card inline-form" onSubmit={(e) => { e.preventDefault(); run(async () => { setIssued(await api.createUser(name, isAdmin)); setName(""); setIsAdmin(false); }); }}>
         <div className="grow">
-          <div className="card-title">Kullanıcı ekle</div>
-          <div className="muted tiny">Kullanıcıya özel bir API anahtarı üretilir. Anahtarı kendisine güvenli bir kanaldan iletin.</div>
+          <div className="card-title">Add user</div>
+          <div className="muted tiny">A personal API key is generated for the user. Send it to them over a secure channel.</div>
         </div>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Kullanıcı adı (ör. ayse)" required />
-        <label className="check"><input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} /> Yönetici</label>
-        <button className="btn primary">Ekle</button>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Username (e.g. alice)" required />
+        <label className="check"><input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} /> Administrator</label>
+        <button className="btn primary">Add</button>
       </form>
 
       {issued && <KeyReveal issued={issued} onClose={() => setIssued(null)} />}
       {err && <div className="err">{err}</div>}
 
       <table className="table">
-        <thead><tr><th>Kullanıcı</th><th>Rol</th><th>Aktif anahtar</th><th>Son giriş</th><th /></tr></thead>
+        <thead><tr><th>User</th><th>Role</th><th>Active keys</th><th>Last sign-in</th><th /></tr></thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
-              <td><span className="avatar sm">{u.name[0]?.toUpperCase()}</span> {u.name}{u.id === s.user.id && <span className="muted tiny"> (siz)</span>}</td>
-              <td>{u.is_admin ? <span className="chip">Yönetici</span> : <span className="muted">Geliştirici</span>}</td>
-              <td>{u.active_keys > 0 ? u.active_keys : <span className="muted">— erişim kapalı</span>}</td>
-              <td className="muted">{u.last_login ? new Date(u.last_login).toLocaleString() : "hiç"}</td>
+              <td><span className="avatar sm">{u.name[0]?.toUpperCase()}</span> {u.name}{u.id === s.user.id && <span className="muted tiny"> (you)</span>}</td>
+              <td>{u.is_admin ? <span className="chip">Administrator</span> : <span className="muted">Developer</span>}</td>
+              <td>{u.active_keys > 0 ? u.active_keys : <span className="muted">— access disabled</span>}</td>
+              <td className="muted">{u.last_login ? new Date(u.last_login).toLocaleString() : "never"}</td>
               <td className="actions">
-                <button className="btn ghost sm" onClick={() => run(async () => setIssued(await api.issueKey(u.id)))}><Icon name="key" size={13} /> Yeni anahtar</button>
+                <button className="btn ghost sm" onClick={() => run(async () => setIssued(await api.issueKey(u.id)))}><Icon name="key" size={13} /> New key</button>
                 {u.id !== s.user.id && u.active_keys > 0 && (
                   confirm === u.id
-                    ? <button className="btn danger sm" onClick={() => { setConfirm(null); run(() => api.revoke(u.id)); }}>Emin misiniz?</button>
-                    : <button className="btn ghost danger sm" onClick={() => setConfirm(u.id)}>Erişimi kapat</button>
+                    ? <button className="btn danger sm" onClick={() => { setConfirm(null); run(() => api.revoke(u.id)); }}>Are you sure?</button>
+                    : <button className="btn ghost danger sm" onClick={() => setConfirm(u.id)}>Disable access</button>
                 )}
               </td>
             </tr>
@@ -86,18 +86,17 @@ function KeyReveal({ issued, onClose }: { issued: IssuedKey; onClose: () => void
   const [copied, setCopied] = useState(false);
   return (
     <div className="key-reveal">
-      <div className="kr-head"><Icon name="key" size={15} /> <strong>{issued.user.name}</strong> için API anahtarı</div>
+      <div className="kr-head"><Icon name="key" size={15} /> API key for <strong>{issued.user.name}</strong></div>
       <div className="kr-key">
         <code>{issued.api_key}</code>
         <button className="btn sm" onClick={() => { navigator.clipboard.writeText(issued.api_key); setCopied(true); }}>
-          <Icon name={copied ? "check" : "copy"} size={13} /> {copied ? "Kopyalandı" : "Kopyala"}
+          <Icon name={copied ? "check" : "copy"} size={13} /> {copied ? "Copied" : "Copy"}
         </button>
       </div>
       <div className="muted tiny">
-        Bu anahtar yalnızca şimdi gösteriliyor; sunucu sadece özetini saklar. Kaybolursa yeni anahtar üretin.
-        Kullanıcı uygulamada sunucu adresi ve bu anahtarla giriş yapar.
+        This key is shown only now; the server stores just its hash. If it is lost, generate a new one. The user signs in to the app with the server address and this key.
       </div>
-      <button className="btn ghost sm" onClick={onClose}>Kaydettim, kapat</button>
+      <button className="btn ghost sm" onClick={onClose}>I saved it, close</button>
     </div>
   );
 }
@@ -105,9 +104,9 @@ function KeyReveal({ issued, onClose }: { issued: IssuedKey; onClose: () => void
 // ──────────────────────────── projects ───────────────────────────
 
 const MODES: { v: ApprovalMode; t: string; d: string }[] = [
-  { v: "always", t: "Her değişiklik onaylı", d: "Dosya yazma, komut ve harici araçların hepsi onay ister. Hassas depolar için." },
-  { v: "risky", t: "Riskli işlemler onaylı", d: "Dosya düzenlemeleri otomatik (kayıt noktasıyla geri alınabilir); komutlar ve harici araçlar onay ister. Önerilen." },
-  { v: "never", t: "Onaysız", d: "Ajan hiçbir şey sormaz. Yalnızca güvenilir otomasyonlar için." },
+  { v: "always", t: "Approve every change", d: "File writes, commands and external tools all need approval. For sensitive repositories." },
+  { v: "risky", t: "Approve risky actions", d: "File edits are automatic (they can be undone from a checkpoint); commands and external tools need approval. Recommended." },
+  { v: "never", t: "No approval", d: "The agent never asks. Only for trusted automation." },
 ];
 
 function Projects() {
@@ -116,7 +115,7 @@ function Projects() {
   return (
     <div className="admin-sec">
       {adding ? <NewProject done={() => setAdding(false)} /> : (
-        <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Proje ekle</button>
+        <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Add project</button>
       )}
       {s.projects.map((p) => <ProjectSettings key={p.id} p={p} />)}
     </div>
@@ -137,19 +136,19 @@ export function NewProject({ done }: { done: () => void }) {
       setErr(null);
       try { await api.createProject({ ...f, test_command: f.test_command || null }); await s.reloadProjects(); done(); } catch (x) { setErr(String(x)); }
     }}>
-      <div className="card-title">Yeni proje</div>
+      <div className="card-title">New project</div>
       <div className="grid2">
-        <label>Proje adı<input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="ödeme-servisi" required /></label>
-        <label>Ana branch<input value={f.default_branch} onChange={(e) => set("default_branch", e.target.value)} /></label>
+        <label>Project name<input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="payment-service" required /></label>
+        <label>Main branch<input value={f.default_branch} onChange={(e) => set("default_branch", e.target.value)} /></label>
       </div>
-      <label>Git deposu adresi<input value={f.repo_url} onChange={(e) => set("repo_url", e.target.value)} placeholder="git@git.sirket.local:ekip/odeme.git veya sunucudaki yol" required /></label>
-      <label>Test komutu (opsiyonel)<input value={f.test_command} onChange={(e) => set("test_command", e.target.value)} placeholder="npm test, cargo test, pytest…" /></label>
+      <label>Git repository address<input value={f.repo_url} onChange={(e) => set("repo_url", e.target.value)} placeholder="git@git.company.local:team/payments.git or a path on the server" required /></label>
+      <label>Test command (optional)<input value={f.test_command} onChange={(e) => set("test_command", e.target.value)} placeholder="npm test, cargo test, pytest…" /></label>
       <ModePicker value={f.approval_mode as ApprovalMode} onChange={(v) => set("approval_mode", v)} />
       <ExternalToggle value={f.allow_external_llm} onChange={(v) => set("allow_external_llm", v)} />
       <MergeToggle value={f.allow_direct_merge} onChange={(v) => set("allow_direct_merge", v)} />
       <TrackerField value={f.issue_tracker} repo={f.repo_url} onChange={(v) => set("issue_tracker", v)} />
       {err && <div className="err">{err}</div>}
-      <div className="row"><button className="btn primary">Projeyi oluştur</button><button type="button" className="btn ghost" onClick={done}>Vazgeç</button></div>
+      <div className="row"><button className="btn primary">Create project</button><button type="button" className="btn ghost" onClick={done}>Cancel</button></div>
     </form>
   );
 }
@@ -171,11 +170,11 @@ function ProjectSettings({ p }: { p: Project }) {
           <div className="card-title"><Icon name="folder" size={14} /> {p.name}</div>
           <div className="muted tiny mono">{p.repo_url}</div>
         </div>
-        <span className="muted tiny">{wsCount} workspace</span>
+        <span className="muted tiny">{wsCount} workspace{wsCount === 1 ? "" : "s"}</span>
       </div>
       <div className="grid2">
-        <label>Ana branch<input value={f.default_branch} onChange={(e) => setF({ ...f, default_branch: e.target.value })} /></label>
-        <label>Test komutu<input value={f.test_command} onChange={(e) => setF({ ...f, test_command: e.target.value })} placeholder="yok" /></label>
+        <label>Main branch<input value={f.default_branch} onChange={(e) => setF({ ...f, default_branch: e.target.value })} /></label>
+        <label>Test command<input value={f.test_command} onChange={(e) => setF({ ...f, test_command: e.target.value })} placeholder="none" /></label>
       </div>
       <ModePicker value={f.approval_mode} onChange={(v) => setF({ ...f, approval_mode: v })} />
       <ExternalToggle value={f.allow_external_llm} onChange={(v) => setF({ ...f, allow_external_llm: v })} />
@@ -184,10 +183,10 @@ function ProjectSettings({ p }: { p: Project }) {
       {msg && <div className={msg.ok ? "okmsg" : "err"}>{msg.t}</div>}
       <div className="row">
         <button className="btn primary" disabled={!dirty} onClick={async () => {
-          try { await api.updateProject(p.id, f); await s.reloadProjects(); setMsg({ ok: true, t: "Kaydedildi. Yeni görevlerde geçerli olur." }); }
+          try { await api.updateProject(p.id, f); await s.reloadProjects(); setMsg({ ok: true, t: "Saved. Applies to new tasks." }); }
           catch (e) { setMsg({ ok: false, t: String(e) }); }
-        }}>Kaydet</button>
-        {dirty && <span className="muted tiny">Kaydedilmemiş değişiklikler var</span>}
+        }}>Save</button>
+        {dirty && <span className="muted tiny">There are unsaved changes</span>}
       </div>
     </div>
   );
@@ -196,7 +195,7 @@ function ProjectSettings({ p }: { p: Project }) {
 function ModePicker({ value, onChange }: { value: ApprovalMode; onChange: (v: ApprovalMode) => void }) {
   return (
     <div className="field">
-      <div className="field-label">Onay politikası</div>
+      <div className="field-label">Approval policy</div>
       <div className="mode-grid">
         {MODES.map((m) => (
           <button type="button" key={m.v} className={`mode-opt ${value === m.v ? "on" : ""}`} onClick={() => onChange(m.v)}>
@@ -214,9 +213,9 @@ function ExternalToggle({ value, onChange }: { value: boolean; onChange: (v: boo
     <label className="toggle-row">
       <span className={`switch ${value ? "on" : ""}`} onClick={(e) => { e.preventDefault(); onChange(!value); }}><span /></span>
       <div>
-        <div>Harici (ticari) modellere izin ver</div>
+        <div>Allow external (commercial) models</div>
         <div className="muted tiny">
-          {value ? "Kod parçaları Claude/OpenAI gibi dış API'lere gönderilebilir." : "Kapalı: yalnızca kurum içi modeller (vLLM vb.) kullanılabilir; kod kurum dışına çıkmaz."}
+          {value ? "Code snippets may be sent to external APIs such as Claude/OpenAI." : "Off: only in-house models (vLLM etc.) can be used; code never leaves the organization."}
         </div>
       </div>
     </label>
@@ -228,9 +227,9 @@ function MergeToggle({ value, onChange }: { value: boolean; onChange: (v: boolea
     <label className="toggle-row">
       <span className={`switch ${value ? "on" : ""}`} onClick={(e) => { e.preventDefault(); onChange(!value); }}><span /></span>
       <div>
-        <div>Ana branch'e doğrudan birleştirmeye izin ver</div>
+        <div>Allow merging directly into the main branch</div>
         <div className="muted tiny">
-          {value ? "Geliştiriciler workspace'i ADE'den tek tıkla ana branch'e birleştirebilir (force push yok, çakışmada durur)." : "Kapalı: değişiklikler yalnızca PR/MR ile ana branch'e girer."}
+          {value ? "Developers can merge a workspace into the main branch from ADE with one click (no force push, stops on conflict)." : "Off: changes reach the main branch only through a PR/MR."}
         </div>
       </div>
     </label>
@@ -249,23 +248,23 @@ function TrackerField({ value, repo, onChange }: { value: string; repo: string; 
   const set = (k: string, v: string) => onChange(k === "auto" ? "" : k === "none" ? "none" : `${k}:${v.toUpperCase()}`);
   return (
     <div className="field">
-      <div className="field-label">Görevler nereden gelsin (issue)</div>
+      <div className="field-label">Where tasks come from (issues)</div>
       <div className="row wrap">
         <div className="seg">
-          <button type="button" className={kind === "auto" ? "on" : ""} onClick={() => set("auto", "")}>{auto ?? "Depo sunucusu"}</button>
+          <button type="button" className={kind === "auto" ? "on" : ""} onClick={() => set("auto", "")}>{auto ?? "Repository host"}</button>
           <button type="button" className={kind === "jira" ? "on" : ""} onClick={() => set("jira", key)}>Jira</button>
           <button type="button" className={kind === "linear" ? "on" : ""} onClick={() => set("linear", key)}>Linear</button>
-          <button type="button" className={kind === "none" ? "on" : ""} onClick={() => set("none", "")}>Yok</button>
+          <button type="button" className={kind === "none" ? "on" : ""} onClick={() => set("none", "")}>None</button>
         </div>
         {(kind === "jira" || kind === "linear") && (
-          <input className="sm-input" value={key} onChange={(e) => set(kind, e.target.value)} placeholder={kind === "jira" ? "Proje anahtarı, ör. PAY" : "Takım anahtarı, ör. ENG"} />
+          <input className="sm-input" value={key} onChange={(e) => set(kind, e.target.value)} placeholder={kind === "jira" ? "Project key, e.g. PAY" : "Team key, e.g. ENG"} />
         )}
       </div>
       <div className="muted tiny">
-        {kind === "auto" && (auto ? `${auto} depodan otomatik bulunur. Özel depo için sunucuda ADE_GITHUB_TOKEN / ADE_GITLAB_TOKEN tanımlayın.` : "Bu depo GitHub/GitLab'da değil; Jira veya Linear seçin.")}
-        {kind === "jira" && "Sunucuda ADE_JIRA_URL ve ADE_JIRA_TOKEN (Jira Cloud için ayrıca ADE_JIRA_EMAIL) tanımlı olmalı."}
-        {kind === "linear" && "Sunucuda ADE_LINEAR_API_KEY tanımlı olmalı."}
-        {" "}Anahtarlar sunucuda kalır, uygulamaya gelmez.
+        {kind === "auto" && (auto ? `${auto} is detected from the repository. For a private repository, set ADE_GITHUB_TOKEN / ADE_GITLAB_TOKEN on the server.` : "This repository is not on GitHub/GitLab; choose Jira or Linear.")}
+        {kind === "jira" && "ADE_JIRA_URL and ADE_JIRA_TOKEN (plus ADE_JIRA_EMAIL for Jira Cloud) must be set on the server."}
+        {kind === "linear" && "ADE_LINEAR_API_KEY must be set on the server."}
+        {" "}Keys stay on the server and never reach the app.
       </div>
     </div>
   );
@@ -277,16 +276,16 @@ function Models() {
   const s = useStore();
   return (
     <div className="admin-sec">
-      <p className="muted">Modeller sunucudaki <code>ade-server.toml</code> dosyasında tanımlanır; API anahtarları sunucunun ortam değişkenlerinde durur ve hiçbir zaman istemciye gelmez. Anahtarı tanımlı olmayan modeller burada görünmez.</p>
+      <p className="muted">Models are defined in <code>ade-server.toml</code> on the server; API keys live in the server's environment variables and never reach the client. Models without a key are not listed here.</p>
       <table className="table">
-        <thead><tr><th>Model</th><th>Kimlik</th><th>Sağlayıcı</th><th>Konum</th></tr></thead>
+        <thead><tr><th>Model</th><th>ID</th><th>Provider</th><th>Location</th></tr></thead>
         <tbody>
           {s.models.map((m) => (
             <tr key={m.id}>
               <td>{m.display_name}</td>
               <td className="mono muted">{m.id}</td>
               <td>{m.provider}</td>
-              <td>{m.external ? <span className="chip warnchip"><Icon name="globe" size={12} /> Harici</span> : <span className="chip"><Icon name="lock" size={12} /> Kurum içi</span>}</td>
+              <td>{m.external ? <span className="chip warnchip"><Icon name="globe" size={12} /> External</span> : <span className="chip"><Icon name="lock" size={12} /> In-house</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -317,10 +316,10 @@ function Usage() {
     <div className="admin-sec">
       <div className="row">
         <div className="seg">
-          {[1, 7, 30].map((d) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d)}>{d === 1 ? "Bugün" : `${d} gün`}</button>)}
+          {[1, 7, 30].map((d) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d)}>{d === 1 ? "Today" : `${d} days`}</button>)}
         </div>
         <span className="grow" />
-        <span className="muted tiny">Harici modellere giden pay: <strong>{Math.round((ext / total) * 100)}%</strong></span>
+        <span className="muted tiny">Share sent to external models: <strong>{Math.round((ext / total) * 100)}%</strong></span>
       </div>
       {err && <div className="err">{err}</div>}
       <div className="usage-bars">
@@ -330,20 +329,20 @@ function Usage() {
             <div key={r.model} className="ub-row">
               <div className="ub-name"><Icon name={r.external ? "globe" : "lock"} size={12} /> {name(r.model)}</div>
               <div className="ub-track"><div className={`ub-fill ${r.external ? "ext" : ""}`} style={{ width: `${Math.max(2, (t / total) * 100)}%` }} /></div>
-              <div className="ub-val">{fmtTokens(t)} · {r.calls} çağrı</div>
+              <div className="ub-val">{fmtTokens(t)} · {r.calls} calls</div>
             </div>
           );
         })}
-        {byModel.length === 0 && <div className="muted">Bu dönemde model çağrısı yok.</div>}
+        {byModel.length === 0 && <div className="muted">No model calls in this period.</div>}
       </div>
       <table className="table">
-        <thead><tr><th>Kullanıcı</th><th>Model</th><th>Konum</th><th>Çağrı</th><th>Giriş token</th><th>Çıkış token</th></tr></thead>
+        <thead><tr><th>User</th><th>Model</th><th>Location</th><th>Calls</th><th>Input tokens</th><th>Output tokens</th></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>
               <td>{r.user_name}</td>
               <td>{name(r.model)}</td>
-              <td>{r.external ? <span className="chip warnchip"><Icon name="globe" size={12} /> Harici</span> : <span className="chip"><Icon name="lock" size={12} /> Kurum içi</span>}</td>
+              <td>{r.external ? <span className="chip warnchip"><Icon name="globe" size={12} /> External</span> : <span className="chip"><Icon name="lock" size={12} /> In-house</span>}</td>
               <td>{r.calls}</td>
               <td>{fmtTokens(r.input_tokens)}</td>
               <td>{fmtTokens(r.output_tokens)}</td>
@@ -351,7 +350,7 @@ function Usage() {
           ))}
         </tbody>
       </table>
-      <p className="muted tiny">Kaynak: değiştirilemez denetim kaydındaki model çağrıları. Kurum içi modellerin token maliyeti GPU kapasitesiyle sınırlıdır; harici modeller sağlayıcının fiyatıyla faturalanır.</p>
+      <p className="muted tiny">Source: model calls in the immutable audit log. Token cost of in-house models is bounded by GPU capacity; external models are billed at the provider's price.</p>
     </div>
   );
 }
@@ -359,14 +358,14 @@ function Usage() {
 // ───────────────────────────── audit ─────────────────────────────
 
 const ACTION_TR: Record<string, string> = {
-  login: "Giriş", login_failed: "Başarısız giriş", logout: "Çıkış", llm_call: "Model çağrısı", llm_blocked: "Model engellendi",
-  llm_error: "Model hatası", tool_call: "Araç çağrısı", approval_requested: "Onay istendi", approval_granted: "Onaylandı",
-  approval_rejected: "Reddedildi", run_started: "Görev başladı", run_cancelled: "Görev durduruldu", run_follow_up: "Devam talimatı",
-  workspace_created: "Workspace oluşturuldu", workspace_deleted: "Workspace silindi", checkpoint_restored: "Kayda dönüldü",
-  pty_opened: "Terminal açıldı", project_created: "Proje oluşturuldu", project_updated: "Proje güncellendi",
-  user_created: "Kullanıcı eklendi", key_issued: "Anahtar üretildi", keys_revoked: "Erişim kapatıldı", commit: "Commit",
-  push: "Push", merged: "Ana branch'e birleştirildi", workspace_archived: "Workspace arşivlendi",
-  workspace_restored: "Workspace geri yüklendi", preview_opened: "Önizleme açıldı",
+  login: "Sign-in", login_failed: "Failed sign-in", logout: "Sign-out", llm_call: "Model call", llm_blocked: "Model blocked",
+  llm_error: "Model error", tool_call: "Tool call", approval_requested: "Approval requested", approval_granted: "Approved",
+  approval_rejected: "Rejected", run_started: "Task started", run_cancelled: "Task stopped", run_follow_up: "Follow-up instruction",
+  workspace_created: "Workspace created", workspace_deleted: "Workspace deleted", checkpoint_restored: "Checkpoint restored",
+  pty_opened: "Terminal opened", project_created: "Project created", project_updated: "Project updated",
+  user_created: "User added", key_issued: "Key generated", keys_revoked: "Access disabled", commit: "Commit",
+  push: "Push", merged: "Merged into main branch", workspace_archived: "Workspace archived",
+  workspace_restored: "Workspace restored", preview_opened: "Preview opened",
 };
 
 function Audit() {
@@ -383,11 +382,11 @@ function Audit() {
   return (
     <div className="admin-sec">
       <div className="row">
-        <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara: kullanıcı, işlem, komut…" />
-        <span className="muted tiny">{filtered.length} kayıt · değiştirilemez</span>
+        <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: user, action, command…" />
+        <span className="muted tiny">{filtered.length} entries · immutable</span>
       </div>
       <table className="table audit">
-        <thead><tr><th>Zaman</th><th>Kullanıcı</th><th>İşlem</th><th>Ayrıntı</th></tr></thead>
+        <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
         <tbody>
           {filtered.map((r) => (
             <tr key={r.id}>

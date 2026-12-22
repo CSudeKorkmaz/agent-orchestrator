@@ -227,12 +227,12 @@ async fn create_project(State(s): State<AppState>, a: AuthUser, Json(n): Json<Ne
         if dir.is_absolute() {
             let dir = dir.canonicalize().map_err(|_| AppError::bad(format!("folder not found: {expanded}")))?;
             if !dir.join(".git").exists() {
-                return Err(AppError::bad("Bu klasör bir git deposu değil (önce içinde `git init` çalıştırın)."));
+                return Err(AppError::bad("This folder is not a git repository (run `git init` in it first)."));
             }
             if !crate::worktree::has_commits(&dir).await {
                 return Err(AppError::bad(
-                    "Bu depoda henüz hiç commit yok. Ajanlar ayrı worktree'lerde çalıştığı için en az bir commit gerekir: \
-                     klasörde `git add -A && git commit -m \"İlk commit\"` çalıştırıp tekrar ekleyin.",
+                    "This repository has no commits yet. Agents work in separate worktrees, so at least one commit is needed: \
+                     run `git add -A && git commit -m \"Initial commit\"` in the folder and add it again.",
                 ));
             }
             if default_branch.is_none() {
@@ -245,7 +245,7 @@ async fn create_project(State(s): State<AppState>, a: AuthUser, Json(n): Json<Ne
             n.repo_url = dir.to_string_lossy().into_owned();
             n.allow_direct_merge = true;
             if s.db.projects()?.iter().any(|p| p.repo_url == n.repo_url) {
-                return Err(AppError::conflict("Bu klasör zaten bir proje olarak ekli."));
+                return Err(AppError::conflict("This folder is already added as a project."));
             }
         }
     }
@@ -1074,8 +1074,8 @@ mod tests {
             "https://github.com/acme/web/compare/main...ade/abc?expand=1"
         );
         assert_eq!(
-            compare_url("https://tok@gitlab.sirket.local/ekip/odeme.git", "main", "ade/abc").unwrap(),
-            "https://gitlab.sirket.local/ekip/odeme/-/merge_requests/new?merge_request%5Bsource_branch%5D=ade%2Fabc&merge_request%5Btarget_branch%5D=main"
+            compare_url("https://tok@gitlab.company.local/team/payments.git", "main", "ade/abc").unwrap(),
+            "https://gitlab.company.local/team/payments/-/merge_requests/new?merge_request%5Bsource_branch%5D=ade%2Fabc&merge_request%5Btarget_branch%5D=main"
         );
         assert!(compare_url("ssh://git@gitlab.local:2222/a/b.git", "main", "x").unwrap().starts_with("https://gitlab.local/a/b/"));
         assert_eq!(compare_url("/srv/repos/demo", "main", "x"), None);
@@ -1294,7 +1294,7 @@ fn add_folder_project(s: &AppState, dir: &std::path::Path, user: Uuid) -> Result
     if s.db.projects()?.iter().any(|p| p.repo_url == path) {
         return Err(AppError::conflict("this folder is already a project"));
     }
-    let base = dir.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| "proje".into());
+    let base = dir.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
     let names: Vec<String> = s.db.projects()?.into_iter().map(|p| p.name).collect();
     let mut name = base.clone();
     let mut i = 2;
@@ -1397,7 +1397,7 @@ async fn checkpoint_diff(State(s): State<AppState>, _a: AuthUser, Path(id): Path
         let (a, d, p) = (it.next().unwrap_or("0"), it.next().unwrap_or("0"), it.next().unwrap_or(""));
         files.push(DiffFile { path: p.into(), status: "M".into(), additions: a.parse().unwrap_or(0), deletions: d.parse().unwrap_or(0) });
     }
-    let diff = if diff.len() > 400_000 { format!("{}\n… (fark çok büyük, kısaltıldı)", &diff[..diff.char_indices().take_while(|(i, _)| *i < 400_000).last().map(|(i, _)| i).unwrap_or(0)]) } else { diff };
+    let diff = if diff.len() > 400_000 { format!("{}\n… (diff too large, truncated)", &diff[..diff.char_indices().take_while(|(i, _)| *i < 400_000).last().map(|(i, _)| i).unwrap_or(0)]) } else { diff };
     Ok(Json(DiffResponse { stat, diff, files, base: prev, ai_lines: Default::default() }))
 }
 
@@ -1641,15 +1641,15 @@ async fn ws_checks(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>
     let mut v = vec![
         Check {
             id: "conflicts",
-            label: "Birleştirme çakışması",
+            label: "Merge conflicts",
             state: if conflicts > 0 { "fail" } else { "ok" },
-            detail: if conflicts > 0 { format!("{conflicts} dosyada çözülmemiş çakışma var") } else { "Çakışma yok".into() },
+            detail: if conflicts > 0 { format!("{conflicts} file(s) with unresolved conflicts") } else { "No conflicts".into() },
         },
         Check {
             id: "clean",
-            label: "Commit edilmemiş değişiklik",
+            label: "Uncommitted changes",
             state: if codes.is_empty() { "ok" } else { "warn" },
-            detail: if codes.is_empty() { "Çalışma ağacı temiz".into() } else { format!("{} dosya değişti", codes.len()) },
+            detail: if codes.is_empty() { "Working tree clean".into() } else { format!("{} file(s) changed", codes.len()) },
         },
     ];
     let ws_check = git_in(&root, &["diff", "--check", "HEAD"], None).await;
@@ -1659,22 +1659,22 @@ async fn ws_checks(State(s): State<AppState>, _a: AuthUser, Path(id): Path<Uuid>
     };
     v.push(Check {
         id: "whitespace",
-        label: "Boşluk / çakışma işaretleri",
+        label: "Whitespace / conflict markers",
         state: if ws_lines > 0 { "warn" } else { "ok" },
-        detail: if ws_lines > 0 { format!("{ws_lines} satırda sorun (git diff --check)") } else { "Sorun yok".into() },
+        detail: if ws_lines > 0 { format!("Problems on {ws_lines} line(s) (git diff --check)") } else { "No problems".into() },
     });
     if w.ws.branch != w.ws.base_branch {
         let (ahead, behind) = ahead_behind(&root, &w.ws.base_branch).await;
         v.push(Check {
             id: "base",
-            label: "Ana branch ile güncellik",
+            label: "Up to date with main branch",
             state: if behind > 0 { "warn" } else { "ok" },
-            detail: format!("{} branch'inin {behind} commit gerisinde, {ahead} commit önünde", w.ws.base_branch),
+            detail: format!("{behind} commit(s) behind and {ahead} ahead of {}", w.ws.base_branch),
         });
     }
     v.push(match &p.test_command {
-        Some(c) => Check { id: "tests", label: "Testler", state: "none", detail: c.clone() },
-        None => Check { id: "tests", label: "Testler", state: "none", detail: String::new() },
+        Some(c) => Check { id: "tests", label: "Tests", state: "none", detail: c.clone() },
+        None => Check { id: "tests", label: "Tests", state: "none", detail: String::new() },
     });
     Ok(Json(v))
 }
@@ -1693,7 +1693,7 @@ async fn ws_run_tests(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uui
     local_only(&s)?;
     let w = s.db.workspace(id)?.ok_or_else(|| AppError::not_found("workspace not found"))?;
     let p = s.db.project(w.ws.project_id)?.ok_or_else(|| AppError::not_found("project not found"))?;
-    let command = p.test_command.clone().ok_or_else(|| AppError::bad("Bu projede test komutu yok. Proje ayarlarından ekleyin."))?;
+    let command = p.test_command.clone().ok_or_else(|| AppError::bad("This project has no test command. Add one in the project settings."))?;
     let start = std::time::Instant::now();
     let child = tokio::process::Command::new("sh")
         .arg("-c")
@@ -1711,7 +1711,7 @@ async fn ws_run_tests(State(s): State<AppState>, a: AuthUser, Path(id): Path<Uui
     let (ok, exit_code, out, timed_out) = match res {
         Ok(Ok(o)) => (o.status.success(), o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned(), false),
         Ok(Err(e)) => (false, None, e.to_string(), false),
-        Err(_) => (false, None, "10 dakikada bitmedi; durduruldu.".into(), true),
+        Err(_) => (false, None, "Did not finish in 10 minutes; stopped.".into(), true),
     };
     const KEEP: usize = 40_000;
     let output = if out.len() > KEEP {
@@ -1816,7 +1816,7 @@ async fn open_in(State(s): State<AppState>, _a: AuthUser, Json(r): Json<OpenInRe
         return Err(AppError::not_found("the folder no longer exists"));
     }
     let (_, name, bins) = EDITORS.iter().find(|e| e.0 == r.editor).ok_or_else(|| AppError::bad("unknown editor"))?;
-    let bin = editor_bin(bins).ok_or_else(|| AppError::bad(format!("{name} bu bilgisayarda bulunamadı")))?;
+    let bin = editor_bin(bins).ok_or_else(|| AppError::bad(format!("{name} was not found on this computer")))?;
     let mut cmd = tokio::process::Command::new(bin);
     cmd.arg(&dir);
     if let Some(f) = r.file.as_deref().filter(|f| !f.is_empty()) {

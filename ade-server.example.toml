@@ -10,7 +10,7 @@ max_tokens = 16000
 
 [[models]]
 id = "mock"
-display_name = "Mock (test, anahtarsız)"
+display_name = "Mock (test, no key)"
 provider = "mock"
 model = "mock"
 
@@ -28,7 +28,7 @@ fallbacks = true         # server-side refusal fallback (beta header sent automa
 #   vllm serve <model> --enable-auto-tool-choice --tool-call-parser <parser>
 # [[models]]
 # id = "inhouse-coder"
-# display_name = "Kurum içi Coder (vLLM)"
+# display_name = "In-house Coder (vLLM)"
 # provider = "openai_compat"
 # model = "Qwen/Qwen3-Coder-30B-A3B-Instruct"
 # base_url = "http://gpu-01.internal:8000/v1"

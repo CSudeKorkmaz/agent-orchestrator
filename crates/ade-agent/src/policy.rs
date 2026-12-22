@@ -10,11 +10,11 @@ pub fn approval_reason(mode: ApprovalMode, tool: &str, input: &Value) -> Option<
         ApprovalMode::Never => None,
         ApprovalMode::Always => {
             if is_write {
-                Some("Dosya değişikliği (onay modu: always)".into())
+                Some("File change (approval mode: always)".into())
             } else if tool == "run_command" {
-                Some("Shell komutu".into())
+                Some("Shell command".into())
             } else if is_mcp {
-                Some("Harici MCP aracı".into())
+                Some("External MCP tool".into())
             } else {
                 None
             }
@@ -22,9 +22,9 @@ pub fn approval_reason(mode: ApprovalMode, tool: &str, input: &Value) -> Option<
         ApprovalMode::Risky => {
             if tool == "run_command" {
                 let cmd = input.get("command").and_then(Value::as_str).unwrap_or("");
-                (!is_read_only_command(cmd)).then(|| "Shell komutu (salt-okur değil)".into())
+                (!is_read_only_command(cmd)).then(|| "Shell command (not read-only)".into())
             } else if is_mcp {
-                Some("Harici MCP aracı".into())
+                Some("External MCP tool".into())
             } else {
                 None
             }

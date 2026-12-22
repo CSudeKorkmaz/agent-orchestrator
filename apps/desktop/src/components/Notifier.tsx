@@ -45,7 +45,7 @@ function deliver(st: Settings, t: Omit<Toast, "id">, onClick?: () => void) {
 }
 
 export function notifyTest(st: Settings) {
-  deliver(st, { title: "ADE bildirimi", body: "Bildirimler böyle görünecek.", kind: "done" });
+  deliver(st, { title: "ADE notification", body: "Notifications will look like this.", kind: "done" });
 }
 
 const ACTIVE: RunStatus[] = ["queued", "planning", "executing", "checkpointing"];
@@ -79,7 +79,7 @@ export default function Notifier() {
     for (const t of Object.values(s.agentTerms)) {
       if (!t.alive) continue;
       now.set(`term:${t.workspace_id}`, t.status);
-      info.set(`term:${t.workspace_id}`, { ws: t.workspace_id, title: "Terminal oturumu", agent: t.agent });
+      info.set(`term:${t.workspace_id}`, { ws: t.workspace_id, title: "Terminal session", agent: t.agent });
     }
     const before = prev.current;
     prev.current = now;
@@ -96,11 +96,11 @@ export default function Notifier() {
       const where = ws ? ws.name : "workspace";
       const open = () => s.open({ kind: "workspace", workspaceId: i.ws });
       if (status === "awaiting_approval" && st.notifyApproval) {
-        deliver(st, { title: `${agent} onay bekliyor`, body: `${where}: ${i.title}`, workspaceId: i.ws, kind: "approval" }, open);
+        deliver(st, { title: `${agent} is waiting for approval`, body: `${where}: ${i.title}`, workspaceId: i.ws, kind: "approval" }, open);
       } else if (ACTIVE.includes(was) && (status === "completed" || status === "idle") && st.notifyDone) {
-        deliver(st, { title: `${agent} bitirdi`, body: `${where}: ${i.title}`, workspaceId: i.ws, kind: "done" }, open);
+        deliver(st, { title: `${agent} finished`, body: `${where}: ${i.title}`, workspaceId: i.ws, kind: "done" }, open);
       } else if (ACTIVE.includes(was) && status === "failed" && st.notifyDone) {
-        deliver(st, { title: `${agent} hatayla bitti`, body: `${where}: ${i.title}`, workspaceId: i.ws, kind: "fail" }, open);
+        deliver(st, { title: `${agent} failed`, body: `${where}: ${i.title}`, workspaceId: i.ws, kind: "fail" }, open);
       }
     }
   }, [s.runs, s.agentTerms]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -82,7 +82,7 @@ try:
     shutil.rmtree(repo)
     repo = repo + ".git"
 
-    key = cli("user-add", "--name", "ayse", "--admin").split("shown once): ")[1].strip()
+    key = cli("user-add", "--name", "alice", "--admin").split("shown once): ")[1].strip()
     cli("project-add", "--name", "demo", "--repo", repo, "--branch", "main", "--test-command", "test -f README.md")
     start()
     print("auth")
@@ -91,7 +91,7 @@ try:
     _, t = req("POST", "/v1/auth/token", {"api_key": key})
     tok = t["session_token"]
     _, me = req("GET", "/v1/me", token=tok)
-    check(me["name"] == "ayse", "login with API key → session token")
+    check(me["name"] == "alice", "login with API key → session token")
     code, _ = req("GET", "/v1/projects", ok=False)
     check(code == 401, "unauthenticated request rejected")
 
@@ -100,15 +100,15 @@ try:
     pid = projects[0]["id"]
     _, models = req("GET", "/v1/models", token=tok)
     check(any(m["id"] == "mock" for m in models), "mock model listed")
-    _, w1 = req("POST", f"/v1/projects/{pid}/workspaces", {"name": "ajan-1"}, token=tok)
-    _, w2 = req("POST", f"/v1/projects/{pid}/workspaces", {"name": "ajan-2"}, token=tok)
+    _, w1 = req("POST", f"/v1/projects/{pid}/workspaces", {"name": "agent-1"}, token=tok)
+    _, w2 = req("POST", f"/v1/projects/{pid}/workspaces", {"name": "agent-2"}, token=tok)
     check(w1["branch"] != w2["branch"], f"two worktrees on separate branches ({w1['branch']}, {w2['branch']})")
     wt = sh("git", "-C", f"{work}/data/repos/{pid}.git", "worktree", "list")
     check(w1["id"] in wt and w2["id"] in wt, "both registered as git worktrees of one bare cache")
 
     print("parallel runs + approval")
-    _, r1 = req("POST", f"/v1/workspaces/{w1['id']}/runs", {"prompt": "README'yi incele", "model": "mock"}, token=tok)
-    _, r2 = req("POST", f"/v1/workspaces/{w2['id']}/runs", {"prompt": "ikinci ajan", "model": "mock"}, token=tok)
+    _, r1 = req("POST", f"/v1/workspaces/{w1['id']}/runs", {"prompt": "review the README", "model": "mock"}, token=tok)
+    _, r2 = req("POST", f"/v1/workspaces/{w2['id']}/runs", {"prompt": "second agent", "model": "mock"}, token=tok)
     code, _ = req("POST", f"/v1/workspaces/{w1['id']}/runs", {"prompt": "x", "model": "mock"}, token=tok, ok=False)
     check(code == 409, "second run in the same workspace refused (409)")
     wait_status(tok, r1["id"], ["awaiting_approval"])
@@ -129,7 +129,7 @@ try:
 
     _, evs2 = req("GET", f"/v1/runs/{r2['id']}/events", token=tok)
     a2 = [e for e in evs2 if e["type"] == "approval_requested"][0]
-    req("POST", f"/v1/approvals/{a2['approval_id']}", {"approved": False, "note": "gerek yok"}, token=tok)
+    req("POST", f"/v1/approvals/{a2['approval_id']}", {"approved": False, "note": "not needed"}, token=tok)
     run2 = wait_status(tok, r2["id"], ["completed", "failed"])
     _, evs2 = req("GET", f"/v1/runs/{r2['id']}/events", token=tok)
     check(any(e["type"] == "tool_result" and "rejected" in e["output"] for e in evs2), "rejection fed back to the agent")
@@ -137,7 +137,7 @@ try:
     print("isolation, diff, checkpoints")
     n1 = open(f"{work}/data/worktrees/{w1['id']}/ADE_NOTES.md").read()
     n2 = open(f"{work}/data/worktrees/{w2['id']}/ADE_NOTES.md").read()
-    check("README'yi incele" in n1 and "ikinci ajan" in n2 and "ajan buradaydı" in n1 and "ajan buradaydı" not in n2,
+    check("review the README" in n1 and "second agent" in n2 and "agent was here" in n1 and "agent was here" not in n2,
           "each agent changed only its own worktree")
     check("ADE_NOTES.md" not in sh("git", "-C", repo, "ls-tree", "-r", "--name-only", "main"), "upstream repo untouched")
     _, d = req("GET", f"/v1/workspaces/{w1['id']}/diff", token=tok)
@@ -146,10 +146,10 @@ try:
     check(len(cps) >= 2, f"{len(cps)} checkpoints recorded")
     req("POST", f"/v1/checkpoints/{cps[0]['id']}/restore", token=tok)
     n1b = open(f"{work}/data/worktrees/{w1['id']}/ADE_NOTES.md").read()
-    check("ajan buradaydı" not in n1b, "restore rolled the worktree back to the first checkpoint")
+    check("agent was here" not in n1b, "restore rolled the worktree back to the first checkpoint")
 
     print("follow-up + audit")
-    req("POST", f"/v1/runs/{r2['id']}/messages", {"text": "devam et"}, token=tok)
+    req("POST", f"/v1/runs/{r2['id']}/messages", {"text": "continue"}, token=tok)
     wait_status(tok, r2["id"], ["awaiting_approval", "completed", "failed"])
     req("POST", f"/v1/runs/{r2['id']}/cancel", token=tok, ok=False)
     wait_status(tok, r2["id"], ["cancelled", "completed", "failed"])
@@ -162,7 +162,7 @@ try:
     check(len(items) >= 2 and all("project_name" in i and "workspace_name" in i for i in items), "global task list with names")
     _, st = req("GET", "/v1/stats", token=tok)
     check(st["tokens_in_today"] > 0, f"stats: {st}")
-    _, issued = req("POST", "/v1/admin/users", {"name": "mehmet", "is_admin": False}, token=tok)
+    _, issued = req("POST", "/v1/admin/users", {"name": "bob", "is_admin": False}, token=tok)
     check(issued["api_key"].startswith("ade_k_"), "admin creates user, key returned once")
     _, t2 = req("POST", "/v1/auth/token", {"api_key": issued["api_key"]})
     code, _ = req("GET", "/v1/admin/users", token=t2["session_token"], ok=False)
@@ -178,9 +178,9 @@ try:
     check(p2["approval_mode"] == "always" and p2["test_command"] is None, "admin updates project settings")
     _, d = req("GET", f"/v1/workspaces/{w2['id']}/diff", token=tok)
     check(any(f["path"] == "ADE_NOTES.md" and f["status"] == "A" for f in d["files"]), "diff lists changed files")
-    _, c = req("POST", f"/v1/workspaces/{w2['id']}/commit", {"message": "ajan notları"}, token=tok)
+    _, c = req("POST", f"/v1/workspaces/{w2['id']}/commit", {"message": "agent notes"}, token=tok)
     log = sh("git", "-C", f"{work}/data/worktrees/{w2['id']}", "log", "--oneline", "-1")
-    check(c["commit"][:7] in log and "ajan notları" in log, "commit created on the workspace branch")
+    check(c["commit"][:7] in log and "agent notes" in log, "commit created on the workspace branch")
     _, d = req("GET", f"/v1/workspaces/{w2['id']}/diff", token=tok)
     check(d["files"] == [] and d["base"] == "HEAD", "worktree clean after commit")
     _, d = req("GET", f"/v1/workspaces/{w2['id']}/diff?scope=branch", token=tok)
@@ -196,7 +196,7 @@ try:
     _, st = req("GET", "/v1/stats", token=tok)
     check(any(m["model"] == "mock" and m["calls"] > 0 for m in st["by_model_today"]), "per-model usage today")
     _, usage = req("GET", "/v1/admin/usage?days=1", token=tok)
-    check(any(u["model"] == "mock" and u["user_name"] == "ayse" for u in usage), f"usage per user/model: {usage[:2]}")
+    check(any(u["model"] == "mock" and u["user_name"] == "alice" for u in usage), f"usage per user/model: {usage[:2]}")
 
     print("issues / merge / archive / preview")
     _, il = req("GET", f"/v1/projects/{pid}/issues", token=tok)
@@ -229,7 +229,7 @@ try:
     # Preview proxy + design mode against a tiny dev server in the workspace.
     import socket, http.cookiejar
     s_ = socket.socket(); s_.bind(("127.0.0.1", 0)); pport = s_.getsockname()[1]; s_.close()
-    open(os.path.join(wt, "index.html"), "w").write("<html><head><title>app</title></head><body><button id=b>Kaydet</button></body></html>")
+    open(os.path.join(wt, "index.html"), "w").write("<html><head><title>app</title></head><body><button id=b>Save</button></body></html>")
     dev = subprocess.Popen([sys.executable, "-m", "http.server", str(pport), "--bind", "127.0.0.1"], cwd=wt, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(0.6)
@@ -247,13 +247,13 @@ try:
             anon = e.code
         check(anon == 404, "no preview without the cookie")
         page = op.open(BASE + pv["open_path"]).read().decode()
-        check("Kaydet" in page and "/__ade/design.js" in page, "preview proxied with design-mode script injected")
+        check("Save" in page and "/__ade/design.js" in page, "preview proxied with design-mode script injected")
         try:
             op.open(BASE + pv["open_path"]); reused = 200
         except urllib.error.HTTPError as e:
             reused = e.code
         check(reused == 401, "preview link is single-use")
-        pick = {"page_url": "/index.html", "selector": "#b", "html": "<button id=b>Kaydet</button>", "styles": {"color": "red"}, "rect": [0, 0, 10, 10], "text": "Kaydet"}
+        pick = {"page_url": "/index.html", "selector": "#b", "html": "<button id=b>Save</button>", "styles": {"color": "red"}, "rect": [0, 0, 10, 10], "text": "Save"}
         r_ = urllib.request.Request(BASE + "/__ade/pick", data=json.dumps(pick).encode(), method="POST", headers={"Content-Type": "application/json"})
         op.open(r_)
         _, picks = req("GET", f"/v1/workspaces/{w2['id']}/design-picks?after=0", token=tok)

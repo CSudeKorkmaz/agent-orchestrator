@@ -11,8 +11,8 @@ REPO="$PWD/.ade-data/demo-repo"
 if [ ! -d "$REPO/.git" ]; then
   mkdir -p "$REPO" && cd "$REPO"
   git init -q -b main
-  printf '# Demo\n\nTODO: kurulum adımlarını yaz.\n' > README.md
-  printf 'def add(a, b):\n    return a + b  # TODO: tip ekle\n' > calc.py
+  printf '# Demo\n\nTODO: write the setup steps.\n' > README.md
+  printf 'def add(a, b):\n    return a + b  # TODO: add types\n' > calc.py
   printf 'from calc import add\nassert add(2, 3) == 5\nprint("ok")\n' > test_calc.py
   git add . && git -c user.name=dev -c user.email=dev@local commit -qm "initial"
   cd - >/dev/null

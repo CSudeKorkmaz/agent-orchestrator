@@ -21,24 +21,24 @@ export default function TasksView() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Görevler</h1>
+        <h1>Tasks</h1>
         <div className="row">
           <div className="seg">
-            <button className={view === "list" ? "on" : ""} onClick={() => setV("list")} title="Liste"><Icon name="list" size={13} /> Liste</button>
-            <button className={view === "board" ? "on" : ""} onClick={() => setV("board")} title="Pano"><Icon name="board" size={13} /> Pano</button>
+            <button className={view === "list" ? "on" : ""} onClick={() => setV("list")} title="List"><Icon name="list" size={13} /> List</button>
+            <button className={view === "board" ? "on" : ""} onClick={() => setV("board")} title="Board"><Icon name="board" size={13} /> Board</button>
           </div>
           <div className="seg">
-            <button className={!mine ? "on" : ""} onClick={() => setMine(false)}>Herkes</button>
-            <button className={mine ? "on" : ""} onClick={() => setMine(true)}>Benim</button>
+            <button className={!mine ? "on" : ""} onClick={() => setMine(false)}>Everyone</button>
+            <button className={mine ? "on" : ""} onClick={() => setMine(true)}>Mine</button>
           </div>
         </div>
       </div>
 
       <div className="kpis">
-        <Kpi label="Onay bekleyen" value={s.stats?.awaiting_approval ?? 0} tone={s.stats?.awaiting_approval ? "warn" : undefined} icon="shield" />
-        <Kpi label="Çalışan ajan" value={s.stats?.active_runs ?? 0} icon="zap" />
-        <Kpi label="Bugün tamamlanan" value={doneToday} icon="check" />
-        <Kpi label="Bugünkü token" value={`${fmtTokens(s.stats?.tokens_in_today ?? 0)} / ${fmtTokens(s.stats?.tokens_out_today ?? 0)}`} hint="giriş / çıkış" icon="cpu" />
+        <Kpi label="Waiting for approval" value={s.stats?.awaiting_approval ?? 0} tone={s.stats?.awaiting_approval ? "warn" : undefined} icon="shield" />
+        <Kpi label="Running agents" value={s.stats?.active_runs ?? 0} icon="zap" />
+        <Kpi label="Completed today" value={doneToday} icon="check" />
+        <Kpi label="Tokens today" value={`${fmtTokens(s.stats?.tokens_in_today ?? 0)} / ${fmtTokens(s.stats?.tokens_out_today ?? 0)}`} hint="input / output" icon="cpu" />
       </div>
 
       {s.runs.length === 0 && <Onboarding hasProject={s.projects.length > 0} hasWorkspace={hasWorkspace} admin={s.user.is_admin} />}
@@ -52,7 +52,7 @@ export default function TasksView() {
               <button key={r.id} className="race-chip" onClick={() => s.open({ kind: "race", raceId: r.id })}>
                 <Icon name={r.winner ? "trophy" : "race"} size={13} />
                 <span className="ellipsis">{runTitle(r.prompt)}</span>
-                <span className="muted tiny">{r.entries.length} model · {r.winner ? "kazanan seçildi" : done ? "karşılaştırmaya hazır" : "çalışıyor"}</span>
+                <span className="muted tiny">{r.entries.length} models · {r.winner ? "winner picked" : done ? "ready to compare" : "running"}</span>
               </button>
             );
           })}
@@ -61,20 +61,20 @@ export default function TasksView() {
 
       {view === "board" && runs.length > 0 && (
         <div className="board">
-          <Column title="Sizi bekliyor" tone="warn" runs={waiting} empty="Onay bekleyen yok" />
-          <Column title="Çalışıyor" runs={active} empty="Şu an çalışan ajan yok" />
-          <Column title="Tamamlandı" runs={finished.filter((r) => r.status === "completed")} empty="—" />
-          <Column title="Hata / durduruldu" tone="bad" runs={finished.filter((r) => r.status !== "completed")} empty="—" />
+          <Column title="Waiting for you" tone="warn" runs={waiting} empty="Nothing waiting for approval" />
+          <Column title="Running" runs={active} empty="No agents running right now" />
+          <Column title="Completed" runs={finished.filter((r) => r.status === "completed")} empty="—" />
+          <Column title="Failed / stopped" tone="bad" runs={finished.filter((r) => r.status !== "completed")} empty="—" />
         </div>
       )}
 
       {view === "list" && waiting.length > 0 && (
-        <Section title="Sizi bekleyenler" hint="Bu ajanlar devam etmek için onayınızı bekliyor">
+        <Section title="Waiting for you" hint="These agents need your approval to continue">
           {waiting.map((r) => <RunRow key={r.id} r={r} highlight />)}
         </Section>
       )}
-      {view === "list" && active.length > 0 && <Section title="Çalışanlar">{active.map((r) => <RunRow key={r.id} r={r} />)}</Section>}
-      {view === "list" && finished.length > 0 && <Section title="Son bitenler">{finished.map((r) => <RunRow key={r.id} r={r} />)}</Section>}
+      {view === "list" && active.length > 0 && <Section title="Running">{active.map((r) => <RunRow key={r.id} r={r} />)}</Section>}
+      {view === "list" && finished.length > 0 && <Section title="Recently finished">{finished.map((r) => <RunRow key={r.id} r={r} />)}</Section>}
     </div>
   );
 }
@@ -92,7 +92,7 @@ function Column({ title, runs, empty, tone }: { title: string; runs: RunListItem
             <div className="row"><StatusDot status={r.status} size={8} /><span className="grow ellipsis">{runTitle(r.prompt)}</span></div>
             <div className="muted tiny ellipsis">{r.project_name} · {r.workspace_name}</div>
             <div className="row tiny muted"><span className="ellipsis grow">{model}</span><span>{r.created_by_name} · {ago(r.updated_at)}</span></div>
-            {r.pending_approvals > 0 && <div className="bcard-warn"><Icon name="shield" size={11} /> {r.pending_approvals} onay bekliyor</div>}
+            {r.pending_approvals > 0 && <div className="bcard-warn"><Icon name="shield" size={11} /> {r.pending_approvals} waiting for approval</div>}
           </button>
         );
       })}
@@ -140,13 +140,13 @@ function RunRow({ r, highlight }: { r: RunListItem; highlight?: boolean }) {
 function Onboarding({ hasProject, hasWorkspace, admin }: { hasProject: boolean; hasWorkspace: boolean; admin: boolean }) {
   const s = useStore();
   const steps = [
-    { done: hasProject, title: "Bir proje ekleyin", text: admin ? "Yönetim → Projeler'den git deposunun adresini girin." : "Yöneticiniz bir proje eklemeli.", action: admin ? () => s.open({ kind: "admin" }) : undefined },
-    { done: hasWorkspace, title: "Workspace açın", text: "Kenar çubuğunda projenin yanındaki + ile. Her workspace kendi branch'inde ayrı bir kopyadır." },
-    { done: false, title: "Ajana görev verin", text: "Workspace'e tıklayın, ne yapılacağını yazın. Riskli adımlarda onayınız istenir." },
+    { done: hasProject, title: "Add a project", text: admin ? "Enter the git repository address in Administration → Projects." : "Your administrator needs to add a project.", action: admin ? () => s.open({ kind: "admin" }) : undefined },
+    { done: hasWorkspace, title: "Create a workspace", text: "Use the + next to the project in the sidebar. Each workspace is a separate copy on its own branch." },
+    { done: false, title: "Give the agent a task", text: "Click the workspace and write what should be done. You are asked for approval at risky steps." },
   ];
   return (
     <div className="onboard">
-      <h2>Başlarken</h2>
+      <h2>Getting started</h2>
       {steps.map((st, i) => (
         <div key={i} className={`ob-step ${st.done ? "done" : ""}`} onClick={st.action}>
           <span className="ob-num">{st.done ? <Icon name="check" size={13} /> : i + 1}</span>

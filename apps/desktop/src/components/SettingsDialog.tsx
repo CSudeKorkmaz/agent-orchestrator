@@ -18,22 +18,22 @@ export type Section =
   | `project:${string}`;
 
 export const GROUPS: { title: string; items: { id: Section; label: string; icon: IconName }[] }[] = [
-  { title: "", items: [{ id: "general", label: "Genel", icon: "settings" }] },
-  { title: "Ajanlar", items: [
-    { id: "agents", label: "Ajanlar", icon: "bot" },
-    { id: "bots", label: "Botlar", icon: "user" },
-    { id: "chat", label: "Sohbet", icon: "chat" },
+  { title: "", items: [{ id: "general", label: "General", icon: "settings" }] },
+  { title: "Agents", items: [
+    { id: "agents", label: "Agents", icon: "bot" },
+    { id: "bots", label: "Bots", icon: "user" },
+    { id: "chat", label: "Chat", icon: "chat" },
   ] },
-  { title: "Çalışma alanı", items: [
-    { id: "workspaces", label: "Workspace'ler ve giriş", icon: "layers" },
+  { title: "Workspace", items: [
+    { id: "workspaces", label: "Workspaces and input", icon: "layers" },
     { id: "terminal", label: "Terminal", icon: "terminal" },
-    { id: "git", label: "Git ve inceleme", icon: "branch" },
+    { id: "git", label: "Git and review", icon: "branch" },
   ] },
-  { title: "Uygulama", items: [
-    { id: "appearance", label: "Görünüm", icon: "sun" },
-    { id: "notifications", label: "Bildirimler", icon: "zap" },
-    { id: "shortcuts", label: "Klavye kısayolları", icon: "key" },
-    { id: "privacy", label: "Gizlilik ve güvenlik", icon: "shield" },
+  { title: "Application", items: [
+    { id: "appearance", label: "Appearance", icon: "sun" },
+    { id: "notifications", label: "Notifications", icon: "zap" },
+    { id: "shortcuts", label: "Keyboard shortcuts", icon: "key" },
+    { id: "privacy", label: "Privacy and security", icon: "shield" },
   ] },
 ];
 
@@ -52,7 +52,7 @@ export default function SettingsDialog() {
   }, [s]);
   if (!s.settingsOpen) return null;
   const projects = s.projects.filter((p) => !s.botProjectIds.has(p.id));
-  const match = (l: string) => !q.trim() || l.toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"));
+  const match = (l: string) => !q.trim() || l.toLowerCase().includes(q.trim().toLowerCase());
   const groups = GROUPS
     .map((g) => ({ ...g, items: g.items.filter((i) => (s.local || !LOCAL_ONLY.includes(i.id)) && match(i.label)) }))
     .filter((g) => g.items.length > 0);
@@ -63,10 +63,10 @@ export default function SettingsDialog() {
     <div className="settings-page">
       <nav className="set-nav">
         <div className="set-nav-head">
-          <button className="ibtn" onClick={() => s.setSettingsOpen(false)} title="Geri (Esc)"><Icon name="chevronLeft" size={15} /></button>
-          <b>Ayarlar</b>
+          <button className="ibtn" onClick={() => s.setSettingsOpen(false)} title="Back (Esc)"><Icon name="chevronLeft" size={15} /></button>
+          <b>Settings</b>
         </div>
-        <div className="set-search"><Icon name="search" size={13} /><input placeholder="Bölüm ara" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="set-search"><Icon name="search" size={13} /><input placeholder="Search sections" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         {groups.map((g) => (
           <div key={g.title || "top"} className="set-group">
             {g.title && <div className="set-group-title">{g.title}</div>}
@@ -79,7 +79,7 @@ export default function SettingsDialog() {
         ))}
         {shownProjects.length > 0 && (
           <div className="set-group">
-            <div className="set-group-title">Projeler</div>
+            <div className="set-group-title">Projects</div>
             {shownProjects.map((p) => (
               <button key={p.id} className={`set-item ${sec === `project:${p.id}` ? "on" : ""}`} onClick={() => setSec(`project:${p.id}`)}>
                 <Icon name={p.name === "Home" ? "home" : "folder"} size={14} /> <span className="ellipsis">{p.name}</span>
@@ -104,7 +104,7 @@ export default function SettingsDialog() {
           {project && (
             <>
               <h1>{project.name}</h1>
-              <p className="muted">Projenin adı, ana branch'i ve test komutu. Test komutu Checks sekmesinden çalıştırılır.</p>
+              <p className="muted">The project's name, main branch and test command. The test command runs from the Checks tab.</p>
               <ProjectSettingsDialog key={project.id} projectId={project.id} inline />
               <ProjectLocal projectId={project.id} />
             </>
@@ -166,33 +166,33 @@ function General() {
   const eds = useEditors();
   return (
     <>
-      <h1>Genel</h1>
+      <h1>General</h1>
       <Card>
-        <Row title="Ajan penceresi" desc="Yeni workspace'lerde ajanın nasıl görüneceği. Her workspace'te ayrıca değiştirilebilir.">
+        <Row title="Agent pane" desc="How the agent looks in new workspaces. Can also be changed per workspace.">
           <Seg<AgentMode> value={st.mode} options={(["chat", "terminal"] as AgentMode[]).map((m) => ({ v: m, label: MODE_LABEL[m] }))} onChange={(mode) => updateSettings({ mode })} />
         </Row>
-        <Row title="Silmeden önce sor" desc="Workspace ve bot silerken onay iste."><Toggle k="confirmDelete" /></Row>
+        <Row title="Ask before deleting" desc="Ask for confirmation when deleting workspaces and bots."><Toggle k="confirmDelete" /></Row>
       </Card>
       {s.local && (
-        <Card title="Şurada aç">
-          <Row title="Varsayılan editör" desc="Workspace başlığındaki ve menüsündeki “Editörde aç” bu uygulamayı kullanır.">
+        <Card title="Open in">
+          <Row title="Default editor" desc="“Open in editor” in the workspace header and menu uses this application.">
             <select value={st.editor} onChange={(e) => updateSettings({ editor: e.target.value })}>
-              <option value="">Her seferinde sor</option>
+              <option value="">Ask every time</option>
               {(eds ?? []).filter((e) => e.installed).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
             </select>
           </Row>
           {eds && (
             <div className="muted tiny set-note">
-              Bu bilgisayarda bulunanlar: {eds.filter((e) => e.installed).map((e) => e.name).join(", ") || "yok"}.
-              {eds.some((e) => !e.installed) && <> Desteklenen diğerleri: {eds.filter((e) => !e.installed).map((e) => e.name).join(", ")}.</>}
+              Found on this computer: {eds.filter((e) => e.installed).map((e) => e.name).join(", ") || "none"}.
+          {eds.some((e) => !e.installed) && <> Also supported: {eds.filter((e) => !e.installed).map((e) => e.name).join(", ")}.</>}
             </div>
           )}
         </Card>
       )}
       {s.local && (
-        <Card title="Klasörler">
-          <Row title="Projeler klasörü" desc="Yeni proje oluşturma ve klonlama varsayılan olarak buraya yapılır."><span className="mono tiny">{s.projectsDir}</span></Row>
-          <Row title="Worktree klasörü" desc="ADE'nin açtığı worktree'ler: <proje>/<branch>."><span className="mono tiny">{s.projectsDir.replace(/projects\/?$/, "worktrees")}</span></Row>
+        <Card title="Folders">
+          <Row title="Projects folder" desc="New projects and clones go here by default."><span className="mono tiny">{s.projectsDir}</span></Row>
+          <Row title="Worktree folder" desc="Worktrees created by ADE: <project>/<branch>."><span className="mono tiny">{s.projectsDir.replace(/projects\/?$/, "worktrees")}</span></Row>
         </Card>
       )}
     </>
@@ -210,28 +210,28 @@ function Agents() {
   const missing = (agents ?? []).filter((a) => !a.installed);
   return (
     <>
-      <h1>Ajanlar</h1>
-      <p className="muted">Bilgisayardaki ajan CLI'ları. Varsayılanı seçin; komutu, ek argümanları ve ortam değişkenlerini özelleştirin.</p>
+      <h1>Agents</h1>
+      <p className="muted">Agent CLIs on this computer. Choose the default; customize the command, extra arguments and environment variables.</p>
       <Card>
-        <Row title="YOLO varsayılan" desc="Yeni workspace'lerde ajan izin sormadan komut çalıştırır ve dosya değiştirir."><Toggle k="yolo" /></Row>
+        <Row title="YOLO by default" desc="In new workspaces the agent runs commands and changes files without asking."><Toggle k="yolo" /></Row>
       </Card>
       <div className="row set-sub">
-        <b>{agents ? `${installed.length} ajan kurulu` : "Ajanlar aranıyor…"}</b>
+        <b>{agents ? `${installed.length} agent${installed.length === 1 ? "" : "s"} installed` : "Looking for agents…"}</b>
         <span className="grow" />
-        <button className="btn sm" onClick={() => { setAgents(null); scan(true); }}><Icon name="refresh" size={12} /> Yeniden tara</button>
+        <button className="btn sm" onClick={() => { setAgents(null); scan(true); }}><Icon name="refresh" size={12} /> Scan again</button>
       </div>
       {installed.map((a) => (
         <AgentCard key={a.id} a={a} isDefault={st.agent === a.id} open={open === a.id} toggle={() => setOpen(open === a.id ? null : a.id)} onSaved={() => scan(true)} />
       ))}
       {missing.length > 0 && (
-        <Card title="Kurulu olmayanlar">
+        <Card title="Not installed">
           {missing.map((a) => (
             <div key={a.id}>
               <div className="set-row">
                 <AgentBadge agent={a.id} title={a.name} />
                 <div className="grow">{a.name}</div>
                 <code className="tiny">{a.install_hint}</code>
-                <button className="link tiny" onClick={() => setOpen(open === a.id ? null : a.id)} title="Başka bir yerde kuruluysa komutu belirtin">Özelleştir</button>
+                <button className="link tiny" onClick={() => setOpen(open === a.id ? null : a.id)} title="If it is installed elsewhere, set the command">Customize</button>
               </div>
               {open === a.id && <AgentCard a={a} isDefault={false} open toggle={() => setOpen(null)} onSaved={() => scan(true)} bare />}
             </div>
@@ -267,26 +267,26 @@ function AgentCard({ a, isDefault, open, toggle, onSaved, bare }: { a: AgentInfo
       };
       await api.setAgentSettings(a.id, next);
       if (reset) { setCmd(""); setArgs(""); setEnv(""); }
-      setMsg({ ok: true, t: reset ? "Varsayılana döndü" : "Kaydedildi; yeni başlatılan oturumlarda geçerli." });
+      setMsg({ ok: true, t: reset ? "Reset to default" : "Saved; applies to newly started sessions." });
       onSaved();
     } catch (e) { setMsg({ ok: false, t: String(e) }); }
   };
   const body = open && (
     <div className="agent-cfg">
-      <label>Komut
-        <input className="mono" placeholder={`Boş: otomatik bul${a.path ? ` (${a.path})` : ""}`} value={cmd} onChange={(e) => setCmd(e.target.value)} />
+      <label>Command
+        <input className="mono" placeholder={`Empty: find automatically${a.path ? ` (${a.path})` : ""}`} value={cmd} onChange={(e) => setCmd(e.target.value)} />
       </label>
-      <label>Ek argümanlar <span className="muted tiny">ADE'nin kendi argümanlarından önce eklenir</span>
-        <input className="mono" placeholder="örn. --model sonnet" value={args} onChange={(e) => setArgs(e.target.value)} />
+      <label>Extra arguments <span className="muted tiny">added before ADE's own arguments</span>
+        <input className="mono" placeholder="e.g. --model sonnet" value={args} onChange={(e) => setArgs(e.target.value)} />
       </label>
-      <label>Ortam değişkenleri <span className="muted tiny">satır başına AD=değer</span>
-        <textarea className="mono" rows={3} placeholder="ÖRNEK_DEGISKEN=deger" value={env} onChange={(e) => setEnv(e.target.value)} />
+      <label>Environment variables <span className="muted tiny">one NAME=value per line</span>
+        <textarea className="mono" rows={3} placeholder="EXAMPLE_VARIABLE=value" value={env} onChange={(e) => setEnv(e.target.value)} />
       </label>
       <div className="row">
         {msg && <span className={msg.ok ? "muted tiny" : "err tiny"}>{msg.t}</span>}
         <span className="grow" />
-        <button className="btn ghost sm" onClick={() => save(true)}>Sıfırla</button>
-        <button className="btn primary sm" onClick={() => save(false)}>Kaydet</button>
+        <button className="btn ghost sm" onClick={() => save(true)}>Reset</button>
+        <button className="btn primary sm" onClick={() => save(false)}>Save</button>
       </div>
     </div>
   );
@@ -296,12 +296,12 @@ function AgentCard({ a, isDefault, open, toggle, onSaved, bare }: { a: AgentInfo
       <div className="set-row">
         <AgentBadge agent={a.id} title={a.name} />
         <div className="grow">
-          <div className="set-row-title">{a.name} {isDefault && <span className="ws-badge">varsayılan</span>}</div>
+          <div className="set-row-title">{a.name} {isDefault && <span className="ws-badge">default</span>}</div>
           <div className="muted tiny mono ellipsis" title={a.path ?? ""}>{a.version ?? ""}{a.path ? ` · ${a.path}` : ""}</div>
-          <div className="muted tiny">{a.chat ? "Sohbet ve terminal" : "Yalnızca terminal"}{a.yolo ? " · YOLO destekli" : ""}</div>
+          <div className="muted tiny">{a.chat ? "Chat and terminal" : "Terminal only"}{a.yolo ? " · supports YOLO" : ""}</div>
         </div>
-        {!isDefault && <button className="btn sm" onClick={() => updateSettings({ agent: a.id })}>Varsayılan yap</button>}
-        <button className="btn ghost sm" onClick={toggle}>{open ? "Kapat" : "Özelleştir"}</button>
+        {!isDefault && <button className="btn sm" onClick={() => updateSettings({ agent: a.id })}>Make default</button>}
+        <button className="btn ghost sm" onClick={toggle}>{open ? "Close" : "Customize"}</button>
       </div>
       {body}
     </section>
@@ -336,12 +336,12 @@ function Bots() {
   const [err, setErr] = useState<string | null>(null);
   return (
     <>
-      <h1>Botlar</h1>
-      <p className="muted">Kimliği olan, kendi workspace'inde çalışan ajanlar.</p>
+      <h1>Bots</h1>
+      <p className="muted">Agents with an identity that work in their own workspace.</p>
       <div className="row set-sub">
-        <b>{s.bots.length} bot</b>
+        <b>{s.bots.length} bot{s.bots.length === 1 ? "" : "s"}</b>
         <span className="grow" />
-        <button className="btn sm primary" onClick={() => { s.setSettingsOpen(false); s.setDialog({ kind: "newBot" }); }}><Icon name="plus" size={12} /> Yeni bot</button>
+        <button className="btn sm primary" onClick={() => { s.setSettingsOpen(false); s.setDialog({ kind: "newBot" }); }}><Icon name="plus" size={12} /> New bot</button>
       </div>
       {err && <div className="err">{err}</div>}
       {s.bots.map((b) => {
@@ -352,18 +352,18 @@ function Bots() {
               <div className="bot-avatar sm">{b.name[0]?.toUpperCase()}</div>
               <div className="grow">
                 <div className="set-row-title">{b.name} <AgentBadge agent={b.agent} /></div>
-                <div className="muted tiny">{p ? `${p.name} projesine bağlı` : "Bağımsız"}</div>
+                <div className="muted tiny">{p ? `Linked to ${p.name}` : "Standalone"}</div>
                 {b.identity && <div className="muted tiny ellipsis" title={b.identity}>{b.identity}</div>}
               </div>
-              <button className="btn sm" onClick={() => { s.setSettingsOpen(false); s.open({ kind: "workspace", workspaceId: b.workspace_id }); }}>Aç</button>
-              <button className="btn sm" onClick={() => s.setDialog({ kind: "editBot", botId: b.id })}>Düzenle</button>
-              {confirm?.id !== b.id && <button className="btn sm" onClick={() => askRemove(b)}>Sil…</button>}
+              <button className="btn sm" onClick={() => { s.setSettingsOpen(false); s.open({ kind: "workspace", workspaceId: b.workspace_id }); }}>Open</button>
+              <button className="btn sm" onClick={() => s.setDialog({ kind: "editBot", botId: b.id })}>Edit</button>
+              {confirm?.id !== b.id && <button className="btn sm" onClick={() => askRemove(b)}>Delete…</button>}
             </div>
             {confirm?.id === b.id && <LossConfirm loss={confirm.loss} keeps={!b.project_id} onYes={() => remove(b.id, true)} onNo={() => setConfirm(null)} />}
           </section>
         );
       })}
-      {s.bots.length === 0 && <div className="empty sm">Henüz bot yok.</div>}
+      {s.bots.length === 0 && <div className="empty sm">No bots yet.</div>}
     </>
   );
 }
@@ -372,9 +372,9 @@ function Chat() {
   const st = useSettings();
   return (
     <>
-      <h1>Sohbet</h1>
+      <h1>Chat</h1>
       <Card>
-        <Row title="Mesaj gönderme" desc={st.sendKey === "enter" ? "Enter gönderir, Shift+Enter yeni satır." : "Ctrl+Enter gönderir, Enter yeni satır."}>
+        <Row title="Sending messages" desc={st.sendKey === "enter" ? "Enter sends, Shift+Enter adds a new line." : "Ctrl+Enter sends, Enter adds a new line."}>
           <Seg value={st.sendKey} options={[{ v: "enter", label: "Enter" }, { v: "mod", label: "Ctrl+Enter" }]} onChange={(sendKey) => updateSettings({ sendKey })} />
         </Row>
       </Card>
@@ -386,19 +386,19 @@ function Workspaces() {
   const s = useStore();
   const st = useSettings();
   const [prefix, setPrefix] = useState(st.branchPrefix);
-  const example = `${prefix.trim() ? `${prefix.trim().replace(/\/+$/, "")}/` : ""}yeni-ozellik`;
+  const example = `${prefix.trim() ? `${prefix.trim().replace(/\/+$/, "")}/` : ""}new-feature`;
   return (
     <>
-      <h1>Workspace'ler ve giriş</h1>
+      <h1>Workspaces and input</h1>
       <Card>
-        <Row title="Branch öneki" desc={<>Yeni worktree branch'lerinin başına eklenir. Örnek: <span className="mono">{example}</span></>}>
-          <input className="mono" style={{ width: 150 }} placeholder="örn. feature" value={prefix}
+        <Row title="Branch prefix" desc={<>Added to the start of new worktree branch names. Example: <span className="mono">{example}</span></>}>
+          <input className="mono" style={{ width: 150 }} placeholder="e.g. feature" value={prefix}
             onChange={(e) => setPrefix(e.target.value)} onBlur={() => updateSettings({ branchPrefix: prefix.trim() })} />
         </Row>
-        <Row title="Dışarıda açılan worktree'leri göster" desc="Terminalden ya da başka bir araçla açılan git worktree'leri de listelenir; silinenler listeden kalkar.">
+        <Row title="Show worktrees created elsewhere" desc="Git worktrees created from the terminal or another tool are listed too; deleted ones disappear from the list.">
           <Switch on={st.scanExternal} onChange={(v) => { updateSettings({ scanExternal: v }); s.reloadProjects(); }} />
         </Row>
-        <Row title="Projeyi açınca kenar çubuğunu göster" desc="Explorer, Agents, Source Control ve Checks paneli."><Toggle k="autoSidebar" /></Row>
+        <Row title="Show the sidebar when a project opens" desc="The Explorer, Agents, Source Control and Checks panel."><Toggle k="autoSidebar" /></Row>
       </Card>
     </>
   );
@@ -410,36 +410,36 @@ function TerminalSec() {
   return (
     <>
       <h1>Terminal</h1>
-      <Card title="Yazı">
-        <Row title="Yazı boyutu" desc="Açık terminallere hemen uygulanır.">
+      <Card title="Text">
+        <Row title="Font size" desc="Applied to open terminals immediately.">
           <div className="row"><input type="range" min={9} max={22} value={st.termFontSize} onChange={(e) => updateSettings({ termFontSize: Number(e.target.value) })} /> <span className="mono tiny">{st.termFontSize} px</span></div>
         </Row>
-        <Row title="Yazı tipi">
+        <Row title="Font">
           <select value={fonts.includes(st.termFontFamily) ? st.termFontFamily : "custom"} onChange={(e) => e.target.value !== "custom" && updateSettings({ termFontFamily: e.target.value })}>
             {fonts.map((f) => <option key={f} value={f}>{f.split(",")[0]}</option>)}
             {!fonts.includes(st.termFontFamily) && <option value="custom">{st.termFontFamily}</option>}
           </select>
         </Row>
-        <Row title="Satır yüksekliği">
+        <Row title="Line height">
           <div className="row"><input type="range" min={1} max={1.6} step={0.05} value={st.termLineHeight} onChange={(e) => updateSettings({ termLineHeight: Number(e.target.value) })} /> <span className="mono tiny">{st.termLineHeight.toFixed(2)}</span></div>
         </Row>
       </Card>
-      <Card title="İmleç">
-        <Row title="Biçim">
-          <Seg value={st.termCursor} options={[{ v: "block", label: "Blok" }, { v: "bar", label: "Çubuk" }, { v: "underline", label: "Alt çizgi" }]} onChange={(termCursor) => updateSettings({ termCursor })} />
+      <Card title="Cursor">
+        <Row title="Shape">
+          <Seg value={st.termCursor} options={[{ v: "block", label: "Block" }, { v: "bar", label: "Bar" }, { v: "underline", label: "Underline" }]} onChange={(termCursor) => updateSettings({ termCursor })} />
         </Row>
-        <Row title="Yanıp sönsün"><Toggle k="termBlink" /></Row>
+        <Row title="Blink"><Toggle k="termBlink" /></Row>
       </Card>
-      <Card title="Geçmiş">
-        <Row title="Kaydırma geçmişi" desc="Terminalde tutulacak satır sayısı.">
+      <Card title="History">
+        <Row title="Scrollback" desc="Number of lines kept in the terminal.">
           <select value={st.termScrollback} onChange={(e) => updateSettings({ termScrollback: Number(e.target.value) })}>
-            {[1000, 5000, 10000, 25000, 50000].map((n) => <option key={n} value={n}>{n.toLocaleString("tr")}</option>)}
+            {[1000, 5000, 10000, 25000, 50000].map((n) => <option key={n} value={n}>{n.toLocaleString("en")}</option>)}
           </select>
         </Row>
       </Card>
       <div className="term-preview" style={{ fontFamily: st.termFontFamily, fontSize: st.termFontSize, lineHeight: st.termLineHeight }}>
-        <span className="tp-g">sude@ade</span>:<span className="tp-b">~/proje</span>$ git status<br />On branch main<br />nothing to commit, working tree clean<br />
-        <span className="tp-g">sude@ade</span>:<span className="tp-b">~/proje</span>$ <span className={`tp-cur ${st.termCursor}`}>&nbsp;</span>
+        <span className="tp-g">sude@ade</span>:<span className="tp-b">~/project</span>$ git status<br />On branch main<br />nothing to commit, working tree clean<br />
+        <span className="tp-g">sude@ade</span>:<span className="tp-b">~/project</span>$ <span className={`tp-cur ${st.termCursor}`}>&nbsp;</span>
       </div>
     </>
   );
@@ -448,14 +448,14 @@ function TerminalSec() {
 function Git() {
   return (
     <>
-      <h1>Git ve inceleme</h1>
+      <h1>Git and review</h1>
       <Card>
-        <Row title="Git'in yok saydığı dosyaları göster" desc="Explorer'da .gitignore ile eşleşen dosya ve klasörler (node_modules, target…) soluk gösterilir; kapalıysa gizlenir.">
+        <Row title="Show files ignored by Git" desc="Files and folders matching .gitignore (node_modules, target…) are dimmed in the Explorer; when off they are hidden.">
           <Toggle k="showIgnored" />
         </Row>
-        <Row title="Farkları yan yana göster" desc="Kapalıysa eski ve yeni satırlar alt alta görünür."><Toggle k="diffSplit" /></Row>
+        <Row title="Show diffs side by side" desc="When off, old and new lines are shown one above the other."><Toggle k="diffSplit" /></Row>
       </Card>
-      <p className="muted tiny">Branch öneki “Workspace'ler ve giriş” bölümünde; projeye özel ana branch ve test komutu “Projeler” altında.</p>
+      <p className="muted tiny">The branch prefix is under “Workspaces and input”; the main branch and test command of each project are under “Projects”.</p>
     </>
   );
 }
@@ -465,24 +465,24 @@ function Appearance() {
   const themes: Theme[] = ["dark", "light", "contrast"];
   return (
     <>
-      <h1>Görünüm</h1>
+      <h1>Appearance</h1>
       <Card>
-        <Row title="Tema">
+        <Row title="Theme">
           <Seg value={st.theme} options={themes.map((t) => ({ v: t, label: THEME_LABEL[t] }))} onChange={(theme) => updateSettings({ theme })} />
         </Row>
-        <Row title="Arayüz ölçeği" desc="Tüm uygulamayı büyütür ya da küçültür.">
+        <Row title="Interface scale" desc="Makes the whole app larger or smaller.">
           <div className="row">
             <button className="btn ghost sm" onClick={() => stepZoom(-1)}>−</button>
             <span className="mono tiny" style={{ width: 42, textAlign: "center" }}>{st.uiZoom}%</span>
             <button className="btn ghost sm" onClick={() => stepZoom(1)}>+</button>
-            {st.uiZoom !== 100 && <button className="link tiny" onClick={() => stepZoom(0)}>Sıfırla</button>}
+            {st.uiZoom !== 100 && <button className="link tiny" onClick={() => stepZoom(0)}>Reset</button>}
           </div>
         </Row>
       </Card>
-      <Card title="Sol çubuk">
-        <Row title="Etkinlik"><Toggle k="railActivity" /></Row>
-        <Row title="Görevler"><Toggle k="railTasks" /></Row>
-        <Row title="Otomasyonlar"><Toggle k="railAutomations" /></Row>
+      <Card title="Left rail">
+        <Row title="Activity"><Toggle k="railActivity" /></Row>
+        <Row title="Tasks"><Toggle k="railTasks" /></Row>
+        <Row title="Automations"><Toggle k="railAutomations" /></Row>
       </Card>
     </>
   );
@@ -493,18 +493,18 @@ function Notifications() {
   const [perm, setPerm] = useState<string>(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
   return (
     <>
-      <h1>Bildirimler</h1>
+      <h1>Notifications</h1>
       <Card>
-        <Row title="Ajan işini bitirince" desc="Bir tur tamamlanınca ya da hatayla bitince."><Toggle k="notifyDone" /></Row>
-        <Row title="Ajan onay bekleyince" desc="Bir komut ya da dosya değişikliği için izin istendiğinde."><Toggle k="notifyApproval" /></Row>
-        <Row title="Ses çal"><Toggle k="notifySound" /></Row>
-        <Row title="Baktığım workspace için de bildir" desc="Kapalıyken yalnızca arka plandaki workspace'ler bildirilir."><Toggle k="notifyVisible" /></Row>
+        <Row title="When an agent finishes" desc="When a turn completes or fails."><Toggle k="notifyDone" /></Row>
+        <Row title="When an agent is waiting for approval" desc="When permission is requested for a command or a file change."><Toggle k="notifyApproval" /></Row>
+        <Row title="Play sound"><Toggle k="notifySound" /></Row>
+        <Row title="Also notify for the workspace I am viewing" desc="When off, only workspaces in the background send notifications."><Toggle k="notifyVisible" /></Row>
       </Card>
-      <Card title="Sistem bildirimleri">
-        <Row title="İzin" desc={perm === "granted" ? "Masaüstü bildirimleri açık." : perm === "denied" ? "Sistem bildirimleri reddedildi; uygulama içi bildirim gösterilir." : perm === "unsupported" ? "Bu pencere sistem bildirimlerini desteklemiyor; uygulama içi bildirim gösterilir." : "İzin verilirse uygulama arka plandayken de bildirim gelir."}>
+      <Card title="System notifications">
+        <Row title="Permission" desc={perm === "granted" ? "Desktop notifications are on." : perm === "denied" ? "System notifications were denied; in-app notifications are shown." : perm === "unsupported" ? "This window does not support system notifications; in-app notifications are shown." : "If allowed, you are also notified while the app is in the background."}>
           <div className="row">
-            {perm === "default" && <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>İzin ver</button>}
-            <button className="btn sm" onClick={() => notifyTest(st)}>Deneme bildirimi</button>
+            {perm === "default" && <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Allow</button>}
+            <button className="btn sm" onClick={() => notifyTest(st)}>Test notification</button>
           </div>
         </Row>
       </Card>
@@ -513,27 +513,27 @@ function Notifications() {
 }
 
 const SHORTCUTS: [string, string][] = [
-  ["Ctrl K / Ctrl P", "Komut paleti: dosya, workspace, bot, ayar"],
-  ["Ctrl S", "Açık dosyayı kaydet"],
-  ["Ctrl W", "Açık dosyayı ya da terminali, yoksa sekmeyi kapat (terminalde Ctrl Shift W)"],
-  ["Ctrl + / Ctrl − / Ctrl 0", "Arayüzü büyüt / küçült / sıfırla"],
-  ["Ctrl Shift F", "Terminalde ara"],
-  ["F7 / Shift F7", "Farklarda sonraki / önceki değişiklik"],
-  ["Ctrl B", "Yeni bot (terminal dışındayken)"],
-  ["Ctrl N", "Yeni görev"],
-  ["Ctrl ,", "Ayarlar"],
-  ["Enter / Ctrl Enter", "Mesaj gönder (Sohbet ayarına göre)"],
-  ["Shift Enter", "Mesajda yeni satır"],
-  ["@", "Mesaja dosya ekle"],
-  ["Esc", "Pencereyi / ayarları kapat"],
-  ["Orta tık", "Dosya sekmesini kapat"],
+  ["Ctrl K / Ctrl P", "Command palette: files, workspaces, bots, settings"],
+  ["Ctrl S", "Save the open file"],
+  ["Ctrl W", "Close the open file or terminal, otherwise the tab (Ctrl Shift W in the terminal)"],
+  ["Ctrl + / Ctrl − / Ctrl 0", "Enlarge / shrink / reset the interface"],
+  ["Ctrl Shift F", "Search in the terminal"],
+  ["F7 / Shift F7", "Next / previous change in diffs"],
+  ["Ctrl B", "New bot (when not in the terminal)"],
+  ["Ctrl N", "New task"],
+  ["Ctrl ,", "Settings"],
+  ["Enter / Ctrl Enter", "Send message (depends on the Chat setting)"],
+  ["Shift Enter", "New line in a message"],
+  ["@", "Add a file to the message"],
+  ["Esc", "Close the window / settings"],
+  ["Middle click", "Close the file tab"],
 ];
 
 function Shortcuts() {
   return (
     <>
-      <h1>Klavye kısayolları</h1>
-      <p className="muted">macOS'ta Ctrl yerine ⌘ kullanılır.</p>
+      <h1>Keyboard shortcuts</h1>
+      <p className="muted">On macOS, use ⌘ instead of Ctrl.</p>
       <Card>
         {SHORTCUTS.map(([k, d]) => (
           <div key={k} className="set-row"><div className="grow">{d}</div><span className="kbd-list">{k.split(/ \/ (?=Ctrl|Shift)/).map((x) => <kbd key={x}>{x}</kbd>)}</span></div>
@@ -548,24 +548,24 @@ function Privacy() {
   const [done, setDone] = useState(false);
   return (
     <>
-      <h1>Gizlilik ve güvenlik</h1>
+      <h1>Privacy and security</h1>
       <Card>
-        <Row title="Kullanım verisi" desc="ADE hiçbir kullanım ya da tanılama verisi göndermez. Projeleriniz, sohbetleriniz ve ayarlarınız bu bilgisayarda kalır.">
-          <span className="ws-badge">gönderilmiyor</span>
+        <Row title="Usage data" desc="ADE sends no usage or diagnostic data. Your projects, chats and settings stay on this computer.">
+          <span className="ws-badge">not sent</span>
         </Row>
-        <Row title="Ajanların ağ erişimi" desc="Ajan CLI'ları (Claude Code, Cursor…) kendi sağlayıcılarına bağlanır; bu bağlantılar ilgili aracın kendi ayarlarına tabidir.">
+        <Row title="Agents' network access" desc="Agent CLIs (Claude Code, Cursor…) connect to their own providers; those connections follow each tool's own settings.">
           <span />
         </Row>
-        <Row title="Terminal çıktıları" desc="Kabuk terminallerinin son çıktısı, uygulama yeniden açıldığında gösterilmek üzere bu bilgisayarda yalnızca sizin okuyabildiğiniz bir dosyada tutulur; terminali kapatınca silinir.">
+        <Row title="Terminal output" desc="Recent output of shell terminals is kept on this computer in a file only you can read, so it can be shown when the app reopens; it is deleted when you close the terminal.">
           <span />
         </Row>
-        <Row title="Denetim kaydı" desc="Ajan oturumları, onaylar ve proje değişiklikleri yerel kayda yazılır.">
-          <button className="btn sm" onClick={() => { s.setSettingsOpen(false); s.setView("activity"); }}>Etkinliği aç</button>
+        <Row title="Audit log" desc="Agent sessions, approvals and project changes are written to the local log.">
+          <button className="btn sm" onClick={() => { s.setSettingsOpen(false); s.setView("activity"); }}>Open Activity</button>
         </Row>
       </Card>
-      <Card title="Sıfırla">
-        <Row title="Arayüz ayarlarını sıfırla" desc="Tema, terminal, bildirim ve diğer ayarlar varsayılana döner. Projeler, botlar ve geçmiş silinmez.">
-          {done ? <span className="muted tiny">Sıfırlandı</span> : <button className="btn sm" onClick={() => { resetSettings(); setDone(true); }}>Sıfırla</button>}
+      <Card title="Reset">
+        <Row title="Reset interface settings" desc="Theme, terminal, notification and other settings return to their defaults. Projects, bots and history are not deleted.">
+          {done ? <span className="muted tiny">Reset done</span> : <button className="btn sm" onClick={() => { resetSettings(); setDone(true); }}>Reset</button>}
         </Row>
       </Card>
     </>
@@ -583,16 +583,16 @@ function ProjectLocal({ projectId }: { projectId: string }) {
   if (!p) return null;
   const ed = eds?.find((e) => e.id === st.editor);
   return (
-    <Card title="Bu bilgisayarda">
-      <Row title="Klasör" desc={<span className="mono">{p.repo_url}</span>}>
+    <Card title="On this computer">
+      <Row title="Folder" desc={<span className="mono">{p.repo_url}</span>}>
         <div className="row">
-          <button className="btn sm" onClick={() => api.reveal({ project_id: p.id }).catch((e) => setErr(String(e)))}><Icon name="folder" size={12} /> Klasörde aç</button>
-          {ed && <button className="btn sm" onClick={() => api.openIn(ed.id, { project_id: p.id }).catch((e) => setErr(String(e)))}>{ed.name} ile aç</button>}
+          <button className="btn sm" onClick={() => api.reveal({ project_id: p.id }).catch((e) => setErr(String(e)))}><Icon name="folder" size={12} /> Open folder</button>
+          {ed && <button className="btn sm" onClick={() => api.openIn(ed.id, { project_id: p.id }).catch((e) => setErr(String(e)))}>Open in {ed.name}</button>}
         </div>
       </Row>
       {main && (
-        <Row title="Ana worktree" desc={<>Branch <span className="mono">{main.branch}</span></>}>
-          <button className="btn sm" onClick={() => { s.setSettingsOpen(false); s.open({ kind: "workspace", workspaceId: main.id }); }}>Aç</button>
+        <Row title="Main worktree" desc={<>Branch <span className="mono">{main.branch}</span></>}>
+          <button className="btn sm" onClick={() => { s.setSettingsOpen(false); s.open({ kind: "workspace", workspaceId: main.id }); }}>Open</button>
         </Row>
       )}
       {err && <div className="err tiny">{err}</div>}

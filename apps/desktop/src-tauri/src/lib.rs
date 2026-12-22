@@ -36,7 +36,7 @@ async fn local_session(state: &AppState) -> Result<Session, String> {
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    Err("yerel ADE motoru başlamadı".into())
+    Err("the local ADE engine did not start".into())
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -73,7 +73,7 @@ async fn auth_restore(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdR
             *state.session.lock().await = Some(s);
             Ok(Some((server, user)))
         }
-        Err(e) => Err(format!("Kayıtlı anahtarla giriş başarısız: {e}")),
+        Err(e) => Err(format!("Sign-in with the saved key failed: {e}")),
     }
 }
 
@@ -108,7 +108,7 @@ async fn api(state: State<'_, AppState>, method: String, path: String, body: Opt
         if let Some(b) = &body {
             rb = rb.json(b);
         }
-        let resp = rb.send().await.map_err(|e| format!("Sunucuya ulaşılamadı: {e}"))?;
+        let resp = rb.send().await.map_err(|e| format!("Could not reach the server: {e}"))?;
         let status = resp.status();
         if status == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
             if let Some(key) = auth::load_key(&server).map_err(err)? {
@@ -126,7 +126,7 @@ async fn api(state: State<'_, AppState>, method: String, path: String, body: Opt
         }
         return Ok(v);
     }
-    Err("oturum yenilenemedi, tekrar giriş yapın".into())
+    Err("the session could not be renewed, sign in again".into())
 }
 
 /// A ws(s):// URL with a fresh single-use ticket for the given API path.
@@ -158,7 +158,7 @@ async fn open_preview(app: tauri::AppHandle, state: State<'_, AppState>, workspa
         return Ok(());
     }
     WebviewWindowBuilder::new(&app, "preview", WebviewUrl::External(url))
-        .title(format!("ADE önizleme · port {port}"))
+        .title(format!("ADE preview · port {port}"))
         .inner_size(1280.0, 860.0)
         .build()
         .map_err(err)?;
@@ -182,7 +182,7 @@ pub fn run() {
                 let r = ade_server::start_local(dir)
                     .await
                     .map(|l| Session { server: l.url, token: l.token, user: l.user })
-                    .map_err(|e| format!("Yerel ADE motoru başlatılamadı: {e:#}"));
+                    .map_err(|e| format!("Could not start the local ADE engine: {e:#}"));
                 let _ = handle.state::<AppState>().local.set(r);
             });
             Ok(())

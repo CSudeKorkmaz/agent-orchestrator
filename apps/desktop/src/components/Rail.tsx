@@ -8,9 +8,9 @@ import type { IconName } from "./icons";
 
 const NAV: { v: View; icon: IconName; label: string }[] = [
   { v: "workspaces", icon: "layers", label: "Workspaces" },
-  { v: "activity", icon: "activity", label: "Etkinlik" },
-  { v: "tasks", icon: "tasks", label: "Görevler" },
-  { v: "automations", icon: "clock", label: "Otomasyonlar" },
+  { v: "activity", icon: "activity", label: "Activity" },
+  { v: "tasks", icon: "tasks", label: "Tasks" },
+  { v: "automations", icon: "clock", label: "Automations" },
 ];
 
 /** Leftmost vertical bar: the app menu and the main destinations. */
@@ -22,7 +22,7 @@ export default function Rail({ onSearch }: { onSearch: () => void }) {
   return (
     <nav className="rail">
       <div className="rail-menu-anchor">
-        <button className={`rail-btn ${menu ? "on" : ""}`} title="Menü" onClick={() => setMenu(!menu)}><Icon name="dots" size={18} /></button>
+        <button className={`rail-btn ${menu ? "on" : ""}`} title="Menu" onClick={() => setMenu(!menu)}><Icon name="dots" size={18} /></button>
         {menu && <AppMenu onClose={() => setMenu(false)} onSearch={onSearch} />}
       </div>
       <div className="rail-sep" />
@@ -33,13 +33,13 @@ export default function Rail({ onSearch }: { onSearch: () => void }) {
         </button>
       ))}
       <span className="grow" />
-      <button className="rail-btn" title="Ara (Ctrl K)" onClick={onSearch}><Icon name="search" size={17} /></button>
+      <button className="rail-btn" title="Search (Ctrl K)" onClick={onSearch}><Icon name="search" size={17} /></button>
       {!s.local && s.user.is_admin && (
-        <button className={`rail-btn ${s.active === "admin" ? "on" : ""}`} title="Yönetim" onClick={() => { s.setView("workspaces"); s.open({ kind: "admin" }); }}>
+        <button className={`rail-btn ${s.active === "admin" ? "on" : ""}`} title="Administration" onClick={() => { s.setView("workspaces"); s.open({ kind: "admin" }); }}>
           <Icon name="shield" size={17} />
         </button>
       )}
-      <button className="rail-btn" title="Ayarlar" onClick={() => s.setSettingsOpen(true)}><Icon name="settings" size={17} /></button>
+      <button className="rail-btn" title="Settings" onClick={() => s.setSettingsOpen(true)}><Icon name="settings" size={17} /></button>
     </nav>
   );
 }
@@ -61,42 +61,42 @@ function AppMenu({ onClose, onSearch }: { onClose: () => void; onSearch: () => v
   const exec = (cmd: string) => () => { document.execCommand(cmd); };
   const activeTab = s.tabs.find((t) => tabKey(t) === s.active);
   const menus: Record<string, Item[]> = {
-    Dosya: [
-      ...(s.local ? [{ label: "Yeni bot…", keys: "Ctrl B", run: () => s.setDialog({ kind: "newBot" }) }] : []),
-      { label: "Yeni görev…", keys: "Ctrl N", run: () => s.setDialog({ kind: "newTask" }) },
-      { label: s.local ? "Proje ekle…" : "Depo ekle…", run: () => s.setDialog(s.local ? { kind: "addProject" } : { kind: "addRepo" }) },
-      ...(s.local ? [{ label: "Projeleri yönet…", run: () => s.setDialog({ kind: "manageProjects" }) }] : []),
+    File: [
+      ...(s.local ? [{ label: "New bot…", keys: "Ctrl B", run: () => s.setDialog({ kind: "newBot" }) }] : []),
+      { label: "New task…", keys: "Ctrl N", run: () => s.setDialog({ kind: "newTask" }) },
+      { label: s.local ? "Add project…" : "Add repository…", run: () => s.setDialog(s.local ? { kind: "addProject" } : { kind: "addRepo" }) },
+      ...(s.local ? [{ label: "Manage projects…", run: () => s.setDialog({ kind: "manageProjects" }) }] : []),
       "sep",
-      { label: "Ayarlar…", keys: "Ctrl ,", run: () => s.setSettingsOpen(true) },
+      { label: "Settings…", keys: "Ctrl ,", run: () => s.setSettingsOpen(true) },
     ],
-    Düzen: [
-      { label: "Geri al", keys: "Ctrl Z", run: exec("undo") },
-      { label: "Yinele", keys: "Ctrl Y", run: exec("redo") },
+    Edit: [
+      { label: "Undo", keys: "Ctrl Z", run: exec("undo") },
+      { label: "Redo", keys: "Ctrl Y", run: exec("redo") },
       "sep",
-      { label: "Kes", keys: "Ctrl X", run: exec("cut") },
-      { label: "Kopyala", keys: "Ctrl C", run: exec("copy") },
-      { label: "Yapıştır", keys: "Ctrl V", run: () => navigator.clipboard?.readText().then((t) => document.execCommand("insertText", false, t)).catch(() => {}) },
-      { label: "Tümünü seç", keys: "Ctrl A", run: exec("selectAll") },
+      { label: "Cut", keys: "Ctrl X", run: exec("cut") },
+      { label: "Copy", keys: "Ctrl C", run: exec("copy") },
+      { label: "Paste", keys: "Ctrl V", run: () => navigator.clipboard?.readText().then((t) => document.execCommand("insertText", false, t)).catch(() => {}) },
+      { label: "Select all", keys: "Ctrl A", run: exec("selectAll") },
     ],
-    Görünüm: [
-      { label: "Komut paleti", keys: "Ctrl K", run: onSearch },
-      { label: "İnceleme paneli", checked: s.rightPanel, run: () => s.setRightPanel(!s.rightPanel) },
+    View: [
+      { label: "Command palette", keys: "Ctrl K", run: onSearch },
+      { label: "Review panel", checked: s.rightPanel, run: () => s.setRightPanel(!s.rightPanel) },
       "sep",
-      ...(["dark", "light", "contrast"] as Theme[]).map((t) => ({ label: `Tema: ${THEME_LABEL[t]}`, checked: st.theme === t, run: () => updateSettings({ theme: t }) })),
+      ...(["dark", "light", "contrast"] as Theme[]).map((t) => ({ label: `Theme: ${THEME_LABEL[t]}`, checked: st.theme === t, run: () => updateSettings({ theme: t }) })),
       "sep",
-      { label: "Yakınlaştır", keys: "Ctrl +", run: () => stepZoom(1) },
-      { label: "Uzaklaştır", keys: "Ctrl −", run: () => stepZoom(-1) },
-      { label: "Gerçek boyut", keys: "Ctrl 0", run: () => stepZoom(0) },
+      { label: "Zoom in", keys: "Ctrl +", run: () => stepZoom(1) },
+      { label: "Zoom out", keys: "Ctrl −", run: () => stepZoom(-1) },
+      { label: "Actual size", keys: "Ctrl 0", run: () => stepZoom(0) },
     ],
-    Pencere: [
+    Window: [
       ...s.tabs.slice(0, 10).map((t) => ({
         label: tabLabel(s, t),
         checked: tabKey(t) === s.active,
         run: () => { s.setView("workspaces"); s.open(t); },
       })),
       ...(s.tabs.length ? ["sep" as const] : []),
-      { label: "Sekmeyi kapat", keys: "Ctrl W", disabled: !activeTab, run: () => closeCurrentTab(s) },
-      { label: "Tam ekran", keys: "F11", run: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) },
+      { label: "Close tab", keys: "Ctrl W", disabled: !activeTab, run: () => closeCurrentTab(s) },
+      { label: "Full screen", keys: "F11", run: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) },
     ],
   };
   return (
@@ -124,11 +124,11 @@ function AppMenu({ onClose, onSearch }: { onClose: () => void; onSearch: () => v
 function tabLabel(s: ReturnType<typeof useStore>, t: Parameters<typeof tabKey>[0]): string {
   switch (t.kind) {
     case "workspace": return s.workspaceById(t.workspaceId)?.name ?? "Workspace";
-    case "diff": return `Farklar · ${s.workspaceById(t.workspaceId)?.name ?? ""}`;
-    case "new": return `Yeni görev · ${s.workspaceById(t.workspaceId)?.name ?? ""}`;
-    case "run": return s.runs.find((r) => r.id === t.runId)?.prompt.split("\n")[0].slice(0, 40) ?? "Görev";
-    case "race": return "Yarış";
-    case "tasks": return "Görevler";
-    case "admin": return "Yönetim";
+    case "diff": return `Changes · ${s.workspaceById(t.workspaceId)?.name ?? ""}`;
+    case "new": return `New task · ${s.workspaceById(t.workspaceId)?.name ?? ""}`;
+    case "run": return s.runs.find((r) => r.id === t.runId)?.prompt.split("\n")[0].slice(0, 40) ?? "Task";
+    case "race": return "Race";
+    case "tasks": return "Tasks";
+    case "admin": return "Administration";
   }
 }

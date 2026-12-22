@@ -169,38 +169,38 @@ export default function TerminalView({ workspaceId, kind = "shell", title, bare,
         <div className="row">
           <span className={`dotc ${state === "open" ? "ok" : "wait"}`} />
           <span className="muted tiny grow ellipsis">
-            {state !== "open" ? (state === "connecting" ? "Bağlanıyor…" : "Bağlantı koptu, yeniden bağlanılıyor… (terminal arka planda çalışmaya devam ediyor)")
-              : title ?? "Terminal · paneli kapatsanız da arka planda çalışmaya devam eder"}
+            {state !== "open" ? (state === "connecting" ? "Connecting…" : "Connection lost, reconnecting… (the terminal keeps running in the background)")
+              : title ?? "Terminal · keeps running in the background even if you close the panel"}
           </span>
-          <button className="link tiny" title="Terminali kapatıp yenisini başlat" onClick={restart} disabled={state !== "open"}>
-            <Icon name="refresh" size={11} /> Yeniden başlat
+          <button className="link tiny" title="Close the terminal and start a new one" onClick={restart} disabled={state !== "open"}>
+            <Icon name="refresh" size={11} /> Restart
           </button>
         </div>
       )}
       {find !== null && (
         <div className="term-find">
           <Icon name="search" size={12} />
-          <input autoFocus value={find} placeholder="Terminalde ara" onChange={(e) => { setFind(e.target.value); step(1, e.target.value, true); }}
+          <input autoFocus value={find} placeholder="Search in the terminal" onChange={(e) => { setFind(e.target.value); step(1, e.target.value, true); }}
             onKeyDown={(e) => { if (e.key === "Escape") closeFind(); if (e.key === "Enter") step(e.shiftKey ? -1 : 1); }} />
-          <span className="muted tiny nowrap">{find && found ? (found.n ? `${found.i}/${found.n}` : "yok") : ""}</span>
-          <button className="ibtn" title="Önceki (Shift+Enter)" onClick={() => step(-1)}><Icon name="chevronUp" size={13} /></button>
-          <button className="ibtn" title="Sonraki (Enter)" onClick={() => step(1)}><Icon name="chevronDown" size={13} /></button>
-          <button className="ibtn" title="Kapat (Esc)" onClick={closeFind}><Icon name="x" size={12} /></button>
+          <span className="muted tiny nowrap">{find && found ? (found.n ? `${found.i}/${found.n}` : "none") : ""}</span>
+          <button className="ibtn" title="Previous (Shift+Enter)" onClick={() => step(-1)}><Icon name="chevronUp" size={13} /></button>
+          <button className="ibtn" title="Next (Enter)" onClick={() => step(1)}><Icon name="chevronDown" size={13} /></button>
+          <button className="ibtn" title="Close (Esc)" onClick={closeFind}><Icon name="x" size={12} /></button>
         </div>
       )}
       <div className="terminal" ref={host} onContextMenu={(e) => { e.preventDefault(); setMenu(menuAt(e)); }} />
       {menu && (
         <div className="ws-menu ctx-menu" style={{ left: menu.x, top: menu.y }}>
-          <button className="menu-item" disabled={!termRef.current?.hasSelection()} onClick={copySelection}>Kopyala <kbd>Ctrl Shift C</kbd></button>
-          <button className="menu-item" onClick={paste}>Yapıştır <kbd>Ctrl Shift V</kbd></button>
-          <button className="menu-item" onClick={() => termRef.current?.selectAll()}>Tümünü seç</button>
-          <button className="menu-item" onClick={() => setFind("")}>Ara… <kbd>Ctrl Shift F</kbd></button>
+          <button className="menu-item" disabled={!termRef.current?.hasSelection()} onClick={copySelection}>Copy <kbd>Ctrl Shift C</kbd></button>
+          <button className="menu-item" onClick={paste}>Paste <kbd>Ctrl Shift V</kbd></button>
+          <button className="menu-item" onClick={() => termRef.current?.selectAll()}>Select all</button>
+          <button className="menu-item" onClick={() => setFind("")}>Search… <kbd>Ctrl Shift F</kbd></button>
           <div className="am-sep" />
-          <button className="menu-item" onClick={() => termRef.current?.clear()}>Ekranı temizle</button>
-          {kind !== "agent" && <button className="menu-item" onClick={restart}>Yeniden başlat</button>}
-          {onSplit && <button className="menu-item" onClick={() => onSplit("row")}>Sağa böl</button>}
-          {onSplit && <button className="menu-item" onClick={() => onSplit("col")}>Aşağı böl</button>}
-          {onClose && <button className="menu-item danger" onClick={onClose}>Bu terminali kapat</button>}
+          <button className="menu-item" onClick={() => termRef.current?.clear()}>Clear screen</button>
+          {kind !== "agent" && <button className="menu-item" onClick={restart}>Restart</button>}
+          {onSplit && <button className="menu-item" onClick={() => onSplit("row")}>Split right</button>}
+          {onSplit && <button className="menu-item" onClick={() => onSplit("col")}>Split down</button>}
+          {onClose && <button className="menu-item danger" onClick={onClose}>Close this terminal</button>}
         </div>
       )}
     </div>

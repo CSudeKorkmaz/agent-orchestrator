@@ -106,8 +106,8 @@ export function useSettings(): Settings {
   );
 }
 
-export const MODE_LABEL: Record<AgentMode, string> = { chat: "Sohbet", terminal: "Terminal" };
-export const THEME_LABEL: Record<Theme, string> = { dark: "Koyu", light: "Açık", contrast: "Yüksek kontrast" };
+export const MODE_LABEL: Record<AgentMode, string> = { chat: "Chat", terminal: "Terminal" };
+export const THEME_LABEL: Record<Theme, string> = { dark: "Dark", light: "Light", contrast: "High contrast" };
 
 /** Terminal colors that follow the app theme. */
 export function terminalTheme(): { background: string; foreground: string; cursor: string; selectionBackground: string } {

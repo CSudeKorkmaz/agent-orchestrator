@@ -17,7 +17,7 @@ async function launch(wid: string, prompt: string, model: string): Promise<strin
 
 const TR: Record<string, string> = { ç: "c", ğ: "g", ı: "i", İ: "i", ö: "o", ş: "s", ü: "u", Ç: "c", Ğ: "g", Ö: "o", Ş: "s", Ü: "u" };
 
-/** "Login butonu bozuk!" → "login-butonu-bozuk" (workspace / branch-friendly). */
+/** "Login button broken!" → "login-button-broken" (workspace / branch-friendly). */
 export function slugify(t: string, max = 40) {
   return t
     .replace(/[çğıİöşüÇĞÖŞÜ]/g, (c) => TR[c] ?? c)
@@ -35,10 +35,10 @@ export function issueName(i: Issue) {
 export function issuePrompt(i: Issue) {
   const body = i.body.trim().length > 6000 ? `${i.body.trim().slice(0, 6000)}…` : i.body.trim();
   return [
-    `Şu issue'yu çöz: ${i.key} — ${i.title}`,
+    `Resolve this issue: ${i.key} — ${i.title}`,
     body && `\n${body}`,
-    `\nBağlantı: ${i.url}`,
-    `\nÖnce ilgili kodu bul ve anla, sonra değişikliği yap; test komutu varsa çalıştır. Bitince ne yaptığını kısaca özetle.`,
+    `\nLink: ${i.url}`,
+    `\nFirst find and understand the relevant code, then make the change; run the test command if there is one. When done, briefly summarize what you did.`,
   ].filter(Boolean).join("\n");
 }
 
@@ -51,7 +51,7 @@ export async function startTask(
   s: Store,
   o: { projectId: string; workspaceId?: string; name: string; base: string; prompt: string; models: string[] },
 ): Promise<Tab> {
-  const name = o.name.trim() || slugify(o.prompt) || "gorev";
+  const name = o.name.trim() || slugify(o.prompt) || "task";
   if (o.models.length === 1) {
     const wid = o.workspaceId ?? (await api.createWorkspace(o.projectId, name, o.base, getSettings().branchPrefix)).id;
     const runId = await launch(wid, o.prompt, o.models[0]);

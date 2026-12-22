@@ -206,12 +206,12 @@ impl WorktreeManager {
                 if git(&repo, &["rev-parse", "--verify", "--quiet", &format!("{r}^{{commit}}")], None).await.is_err() {
                     if !has_commits(&repo).await {
                         bail!(
-                            "{} deposunda henüz hiç commit yok. Worktree bir commit'ten açılır: klasörde ilk commit'i atın \
-                             (git add -A && git commit -m \"İlk commit\") ve tekrar deneyin.",
+                            "The {} repository has no commits yet. A worktree is created from a commit: make the first commit in the folder \
+                             (git add -A && git commit -m \"Initial commit\") and try again.",
                             p.name
                         );
                     }
-                    bail!("'{base}' branch'i {} deposunda bulunamadı. Projenin ana branch'ini Projeleri yönet'ten kontrol edin.", p.name);
+                    bail!("branch '{base}' was not found in the {} repository. Check the project's main branch in Manage projects.", p.name);
                 }
                 r
             };

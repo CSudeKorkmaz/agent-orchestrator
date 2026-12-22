@@ -26,18 +26,18 @@ export default function ActivityView() {
   );
   return (
     <div className="page">
-      <h1 className="page-title">Etkinlik</h1>
+      <h1 className="page-title">Activity</h1>
       <section className="act-sec">
-        <h3><Icon name="alert" size={13} /> Sizi bekleyenler <span className="badge">{needsYou.length}</span></h3>
-        {needsYou.length === 0 ? <div className="muted tiny">Şu an sizden bir şey bekleyen ajan yok.</div> : needsYou.map((r) => <Row key={r.id} r={r} />)}
+        <h3><Icon name="alert" size={13} /> Waiting for you <span className="badge">{needsYou.length}</span></h3>
+        {needsYou.length === 0 ? <div className="muted tiny">No agents are waiting for you right now.</div> : needsYou.map((r) => <Row key={r.id} r={r} />)}
       </section>
       <section className="act-sec">
-        <h3><Icon name="zap" size={13} /> Çalışanlar <span className="badge">{working.length}</span></h3>
-        {working.length === 0 ? <div className="muted tiny">Çalışan ajan yok.</div> : working.map((r) => <Row key={r.id} r={r} />)}
+        <h3><Icon name="zap" size={13} /> Running <span className="badge">{working.length}</span></h3>
+        {working.length === 0 ? <div className="muted tiny">No agents running.</div> : working.map((r) => <Row key={r.id} r={r} />)}
       </section>
       <section className="act-sec">
-        <h3><Icon name="history" size={13} /> Son biten</h3>
-        {recent.length === 0 ? <div className="muted tiny">Henüz görev yok.</div> : recent.map((r) => <Row key={r.id} r={r} />)}
+        <h3><Icon name="history" size={13} /> Recently finished</h3>
+        {recent.length === 0 ? <div className="muted tiny">No tasks yet.</div> : recent.map((r) => <Row key={r.id} r={r} />)}
       </section>
     </div>
   );
@@ -46,12 +46,12 @@ export default function ActivityView() {
 export function AutomationsView() {
   return (
     <div className="page">
-      <h1 className="page-title">Otomasyonlar</h1>
+      <h1 className="page-title">Automations</h1>
       <div className="card soon-card">
         <Icon name="clock" size={22} />
         <div>
-          <b>Bu sürümde yok</b>
-          <p className="muted">Otomasyonlar, bir ajanı belirli bir zamanda ya da bir olayda (yeni issue, PR yorumu, webhook) kendi workspace'inde başlatacak; sonuç Etkinlik'te görünecek. Şimdilik görevleri elle başlatın: <kbd>Ctrl N</kbd>.</p>
+          <b>Not in this version</b>
+          <p className="muted">Automations will start an agent in its own workspace at a set time or on an event (new issue, PR comment, webhook); results will appear in Activity. For now, start tasks by hand: <kbd>Ctrl N</kbd>.</p>
         </div>
       </div>
     </div>

@@ -190,7 +190,7 @@ impl RunManager {
                     let (status, err) = if st.mode == "terminal" {
                         (RunStatus::Completed, None)
                     } else {
-                        (RunStatus::Cancelled, Some("ADE kapandığı için ajan durdu; mesaj göndererek devam edebilirsiniz".to_string()))
+                        (RunStatus::Cancelled, Some("The agent stopped because ADE closed; send a message to continue".to_string()))
                     };
                     let _ = self.set_status(id, status, err);
                 }

@@ -104,7 +104,7 @@ export default function FileEditor({ workspaceId, path, goto }: { workspaceId: s
       setF({ ...f, content, version, size: new TextEncoder().encode(content).length });
     } catch (e) {
       if (String(e).includes("changed-on-disk")) load(); // shows the conflict bar
-      else setErr(`Kaydedilemedi: ${String(e)}`);
+      else setErr(`Could not save: ${String(e)}`);
     } finally { setSaving(false); }
   };
 
@@ -121,32 +121,32 @@ export default function FileEditor({ workspaceId, path, goto }: { workspaceId: s
     box.scrollTop = Math.max(0, ((line - 1) * a.scrollHeight) / all.length - box.clientHeight / 3);
   });
 
-  const readOnlyWhy = !f || canEdit ? "" : f.binary ? "" : f.truncated ? "dosya büyük, salt okunur" : eol === "mixed" ? "karışık satır sonları, salt okunur" : "UTF-8 değil, salt okunur";
+  const readOnlyWhy = !f || canEdit ? "" : f.binary ? "" : f.truncated ? "large file, read-only" : eol === "mixed" ? "mixed line endings, read-only" : "not UTF-8, read-only";
 
   return (
     <>
       <div className="pane-head">
         <Icon name="file" size={12} /> <span className="mono ellipsis" title={path}>{path}</span>
-        {dirty && <span className="dirty-dot" title="Kaydedilmemiş değişiklik" />}
+        {dirty && <span className="dirty-dot" title="Unsaved changes" />}
         <span className="grow" />
         {f && <span className="muted tiny nowrap">{f.size < 1024 ? `${f.size} B` : `${(f.size / 1024).toFixed(1)} KB`}{readOnlyWhy && ` · ${readOnlyWhy}`}</span>}
         {dirty && !conflict && <>
-          <button className="btn ghost sm" onClick={() => put(k, null)}>Vazgeç</button>
-          <button className="btn primary sm" disabled={saving} onClick={() => save()} title="Ctrl+S">{saving ? "…" : "Kaydet"}</button>
+          <button className="btn ghost sm" onClick={() => put(k, null)}>Cancel</button>
+          <button className="btn primary sm" disabled={saving} onClick={() => save()} title="Ctrl+S">{saving ? "…" : "Save"}</button>
         </>}
         <OpenInButton target={{ workspace_id: workspaceId, file: path }} />
-        <button className="link tiny" title="Diskten yeniden oku" onClick={load}><Icon name="refresh" size={12} /></button>
+        <button className="link tiny" title="Reload from disk" onClick={load}><Icon name="refresh" size={12} /></button>
       </div>
       {conflict && (
         <div className="ask-bar">
           <Icon name="alert" size={13} />
-          <span className="grow">Bu dosya siz düzenlerken diskte değişti (belki ajan değiştirdi).</span>
-          <button className="btn sm" onClick={() => put(k, null)}>Diskteki hâlini al</button>
-          <button className="btn danger sm" disabled={saving} onClick={() => save(true)}>Benimkini üzerine yaz</button>
+          <span className="grow">This file changed on disk while you were editing it (the agent may have changed it).</span>
+          <button className="btn sm" onClick={() => put(k, null)}>Use the version on disk</button>
+          <button className="btn danger sm" disabled={saving} onClick={() => save(true)}>Overwrite with mine</button>
         </div>
       )}
       {err && <div className="err">{err}</div>}
-      {f?.binary && <div className="empty sm">İkili dosya; önizleme yok.</div>}
+      {f?.binary && <div className="empty sm">Binary file; no preview.</div>}
       {f && !f.binary && (
         <div className="ed-scroll" ref={scroll}>
           <pre className="ed-gut" aria-hidden>{numbers}</pre>
@@ -167,7 +167,7 @@ export default function FileEditor({ workspaceId, path, goto }: { workspaceId: s
           </div>
         </div>
       )}
-      {f?.truncated && <div className="muted tiny pad">İlk 512 KB gösteriliyor.</div>}
+      {f?.truncated && <div className="muted tiny pad">Showing the first 512 KB.</div>}
     </>
   );
 }

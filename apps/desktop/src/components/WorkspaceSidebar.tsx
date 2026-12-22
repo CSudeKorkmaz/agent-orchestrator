@@ -57,9 +57,9 @@ export default function WorkspaceSidebar({ ws, onOpenFile, onOpenDoc, onMoved, o
 
 type Edit = { kind: "file" | "folder"; dir: string } | { kind: "rename"; path: string };
 const FS_ERR: [string, string][] = [
-  ["already-exists", "Bu adda bir dosya ya da klasör zaten var."],
-  ["invalid path", "Geçersiz ad."],
-  ["git's own files", "Git'in kendi dosyaları buradan değiştirilemez."],
+  ["already-exists", "A file or folder with this name already exists."],
+  ["invalid path", "Invalid name."],
+  ["git's own files", "Git's own files cannot be changed from here."],
 ];
 const fsErr = (e: unknown) => FS_ERR.find(([k]) => String(e).includes(k))?.[1] ?? String(e);
 const parentOf = (p: string) => p.split("/").slice(0, -1).join("/");
@@ -96,9 +96,9 @@ function FileSearch({ ws, q, onOpenFile }: { ws: Workspace; q: string; onOpenFil
   return (
     <div className="search-res">
       <div className="row search-opts">
-        <button className={`chip chip-btn ${opt.case ? "on" : ""}`} title="Büyük/küçük harf duyarlı" onClick={() => setOpt({ ...opt, case: !opt.case })}>Aa</button>
-        <button className={`chip chip-btn ${opt.regex ? "on" : ""}`} title="Düzenli ifade" onClick={() => setOpt({ ...opt, regex: !opt.regex })}>.*</button>
-        <span className="muted tiny">{res ? `${groups.size} dosyada ${res.hits.length}${res.truncated ? "+" : ""} sonuç` : err ? "" : "Aranıyor…"}</span>
+        <button className={`chip chip-btn ${opt.case ? "on" : ""}`} title="Match case" onClick={() => setOpt({ ...opt, case: !opt.case })}>Aa</button>
+        <button className={`chip chip-btn ${opt.regex ? "on" : ""}`} title="Regular expression" onClick={() => setOpt({ ...opt, regex: !opt.regex })}>.*</button>
+        <span className="muted tiny">{res ? `${res.hits.length}${res.truncated ? "+" : ""} results in ${groups.size} file${groups.size === 1 ? "" : "s"}` : err ? "" : "Searching…"}</span>
       </div>
       {err && <div className="err tiny">{err}</div>}
       {[...groups].map(([p, hits]) => (
@@ -226,7 +226,7 @@ function Explorer({ ws, onOpenFile, onMoved }: { ws: Workspace; onOpenFile: (p: 
           <span className="grow ellipsis">{e.name}</span>
           {e.status && <span className={`tree-st st-${e.status}`}>{e.dir ? "•" : e.status}</span>}
         </button>}
-        {e.dir && open.has(e.path) && (kids[e.path] ? render(e.path, depth + 1) : <div className="tree-row muted tiny" style={{ paddingLeft: 20 + depth * 12 }}>Yükleniyor…</div>)}
+        {e.dir && open.has(e.path) && (kids[e.path] ? render(e.path, depth + 1) : <div className="tree-row muted tiny" style={{ paddingLeft: 20 + depth * 12 }}>Loading…</div>)}
       </div>
     ))}
   </>;
@@ -235,15 +235,15 @@ function Explorer({ ws, onOpenFile, onMoved }: { ws: Workspace; onOpenFile: (p: 
     <div className="explorer">
       <div className="side-search">
         <Icon name="search" size={12} className="muted" />
-        <input value={q} placeholder="Dosyaların içinde ara" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }} />
-        {q && <button className="ibtn" title="Aramayı temizle" onClick={() => setQ("")}><Icon name="x" size={11} /></button>}
+        <input value={q} placeholder="Search in files" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }} />
+        {q && <button className="ibtn" title="Clear search" onClick={() => setQ("")}><Icon name="x" size={11} /></button>}
       </div>
       {q.trim() ? <FileSearch ws={ws} q={q} onOpenFile={onOpenFile} /> : <>
       {trees.length > 0 && (
         <div className="side-sec">
           <button className="side-sec-head" onClick={() => setShowTrees(!showTrees)}>
             <Icon name={showTrees ? "chevronDown" : "chevronRight"} size={11} />
-            <span className="grow">Worktree'ler · {project?.name ?? ""}</span>
+            <span className="grow">Worktrees · {project?.name ?? ""}</span>
             <span className="muted">{trees.length}</span>
           </button>
           {showTrees && trees.map((w) => {
@@ -268,35 +268,35 @@ function Explorer({ ws, onOpenFile, onMoved }: { ws: Workspace; onOpenFile: (p: 
         <div className="side-sec-head static">
           <Icon name="folder" size={11} />
           <span className="grow ellipsis" title={ws.path}>{ws.path.split("/").pop()}</span>
-          <button className="ibtn" title="Yeni dosya" onClick={() => startNew("file", "")}><Icon name="plus" size={12} /></button>
-          <button className="ibtn" title="Yeni klasör" onClick={() => startNew("folder", "")}><Icon name="folder" size={12} /></button>
-          <button className="ibtn" title="Yenile" onClick={reloadAll}><Icon name="refresh" size={12} /></button>
-          <button className="ibtn" title="Tümünü daralt" onClick={() => setOpen(new Set([""]))}><Icon name="chevronUp" size={12} /></button>
+          <button className="ibtn" title="New file" onClick={() => startNew("file", "")}><Icon name="plus" size={12} /></button>
+          <button className="ibtn" title="New folder" onClick={() => startNew("folder", "")}><Icon name="folder" size={12} /></button>
+          <button className="ibtn" title="Refresh" onClick={reloadAll}><Icon name="refresh" size={12} /></button>
+          <button className="ibtn" title="Collapse all" onClick={() => setOpen(new Set([""]))}><Icon name="chevronUp" size={12} /></button>
         </div>
         {err && <div className="err tiny">{err}</div>}
         {del && (
           <div className="ask-bar col">
-            <span><b className="mono">{del.e.path}</b> {del.permanent ? "çöp kutusuna taşınamadı. Kalıcı olarak silinsin mi? Geri alınamaz." : "çöp kutusuna taşınacak."}</span>
+            <span><b className="mono">{del.e.path}</b> {del.permanent ? "could not be moved to the trash. Delete it permanently? This cannot be undone." : "will be moved to the trash."}</span>
             <div className="row">
-              <button className="btn danger sm" onClick={remove}>{del.permanent ? "Kalıcı olarak sil" : "Sil"}</button>
-              <button className="btn ghost sm" onClick={() => setDel(null)}>Vazgeç</button>
+              <button className="btn danger sm" onClick={remove}>{del.permanent ? "Delete permanently" : "Delete"}</button>
+              <button className="btn ghost sm" onClick={() => setDel(null)}>Cancel</button>
             </div>
           </div>
         )}
         <div className="tree">{render("", 0)}</div>
-        {kids[""]?.length === 0 && !edit && <div className="empty sm">Klasör boş.</div>}
+        {kids[""]?.length === 0 && !edit && <div className="empty sm">This folder is empty.</div>}
       </div>
       </>}
       {menu && (
         <div className="ws-menu ctx-menu" style={{ left: menu.x, top: menu.y }}>
-          <button className="menu-item" onClick={() => startNew("file", menu.e.dir ? menu.e.path : parentOf(menu.e.path))}>Yeni dosya…</button>
-          <button className="menu-item" onClick={() => startNew("folder", menu.e.dir ? menu.e.path : parentOf(menu.e.path))}>Yeni klasör…</button>
+          <button className="menu-item" onClick={() => startNew("file", menu.e.dir ? menu.e.path : parentOf(menu.e.path))}>New file…</button>
+          <button className="menu-item" onClick={() => startNew("folder", menu.e.dir ? menu.e.path : parentOf(menu.e.path))}>New folder…</button>
           <div className="am-sep" />
-          <button className="menu-item" onClick={() => setEdit({ kind: "rename", path: menu.e.path })}>Yeniden adlandır…</button>
-          <button className="menu-item" onClick={() => copyText(`${ws.path}/${menu.e.path}`)}>Yolu kopyala</button>
-          <button className="menu-item" onClick={() => copyText(menu.e.path)}>Göreli yolu kopyala</button>
+          <button className="menu-item" onClick={() => setEdit({ kind: "rename", path: menu.e.path })}>Rename…</button>
+          <button className="menu-item" onClick={() => copyText(`${ws.path}/${menu.e.path}`)}>Copy path</button>
+          <button className="menu-item" onClick={() => copyText(menu.e.path)}>Copy relative path</button>
           <div className="am-sep" />
-          <button className="menu-item danger" onClick={() => setDel({ e: menu.e, permanent: false })}>Sil…</button>
+          <button className="menu-item danger" onClick={() => setDel({ e: menu.e, permanent: false })}>Delete…</button>
         </div>
       )}
     </div>
@@ -324,13 +324,13 @@ function Agents({ ws, onShowAgent, onShowShell }: { ws: Workspace; onShowAgent: 
   return (
     <div className="agents-side">
       <div className="side-sec">
-        <div className="side-sec-head static"><span className="grow">Bu workspace'te</span></div>
+        <div className="side-sec-head static"><span className="grow">In this workspace</span></div>
         {term && (
           <button className="ag-row" onClick={() => onShowAgent(term.agent, "terminal")}>
             <StatusDot status={term.alive ? term.status : "none"} size={8} />
             <div className="grow">
               <div className="ellipsis">{name(term.agent)} <span className="muted tiny">· terminal</span></div>
-              <div className="muted tiny">{term.alive ? STATUS_TR[term.status] ?? term.status : "Oturum kapandı"}{term.yolo ? " · YOLO" : ""}</div>
+              <div className="muted tiny">{term.alive ? STATUS_TR[term.status] ?? term.status : "Session ended"}{term.yolo ? " · YOLO" : ""}</div>
             </div>
             <AgentBadge agent={term.agent} />
           </button>
@@ -338,7 +338,7 @@ function Agents({ ws, onShowAgent, onShowShell }: { ws: Workspace; onShowAgent: 
         {chats.map((r) => {
           const a = r.model.startsWith("cli:") ? r.model.slice(4) : current;
           return (
-            <button key={r.id} className="ag-row" onClick={() => s.open({ kind: "run", runId: r.id })} title="Sohbeti ayrı sekmede aç">
+            <button key={r.id} className="ag-row" onClick={() => s.open({ kind: "run", runId: r.id })} title="Open chat in a separate tab">
               <StatusDot status={r.status} size={8} />
               <div className="grow">
                 <div className="ellipsis">{runTitle(r.prompt)}</div>
@@ -348,16 +348,16 @@ function Agents({ ws, onShowAgent, onShowShell }: { ws: Workspace; onShowAgent: 
             </button>
           );
         })}
-        {!term && chats.length === 0 && <div className="muted tiny side-note">Henüz ajan çalışmadı. Aşağıdan bir ajan seçip başlatın.</div>}
+        {!term && chats.length === 0 && <div className="muted tiny side-note">No agent has run yet. Pick one below and start it.</div>}
         <button className="ag-row" onClick={onShowShell}>
           <Icon name="terminal" size={13} className="muted" />
-          <div className="grow">Kabuk terminali</div>
+          <div className="grow">Shell terminal</div>
         </button>
       </div>
 
       {others.length > 0 && (
         <div className="side-sec">
-          <div className="side-sec-head static"><span className="grow">Projedeki diğer worktree'ler</span></div>
+          <div className="side-sec-head static"><span className="grow">Other worktrees in this project</span></div>
           {others.map(({ w, st, agent }) => (
             <button key={w.id} className="ag-row" onClick={() => s.open({ kind: "workspace", workspaceId: w.id })}>
               <StatusDot status={st} size={8} />
@@ -372,19 +372,19 @@ function Agents({ ws, onShowAgent, onShowShell }: { ws: Workspace; onShowAgent: 
       )}
 
       <div className="side-sec">
-        <div className="side-sec-head static"><span className="grow">Kurulu ajanlar</span></div>
+        <div className="side-sec-head static"><span className="grow">Installed agents</span></div>
         {installed.map((a) => (
           <div key={a.id} className={`ag-row static ${a.id === current ? "on" : ""}`}>
             <AgentBadge agent={a.id} title={a.name} />
             <div className="grow ellipsis muted tiny">{a.version ?? ""}</div>
-            {a.chat && <button className="link tiny" onClick={() => onShowAgent(a.id, "chat")} title="Sohbet modunda aç"><Icon name="chat" size={12} /></button>}
-            <button className="link tiny" onClick={() => onShowAgent(a.id, "terminal")} title="Terminal modunda aç"><Icon name="terminal" size={12} /></button>
+            {a.chat && <button className="link tiny" onClick={() => onShowAgent(a.id, "chat")} title="Open in chat mode"><Icon name="chat" size={12} /></button>}
+            <button className="link tiny" onClick={() => onShowAgent(a.id, "terminal")} title="Open in terminal mode"><Icon name="terminal" size={12} /></button>
           </div>
         ))}
-        {installed.length === 0 && <div className="muted tiny side-note">Kurulu ajan bulunamadı.</div>}
+        {installed.length === 0 && <div className="muted tiny side-note">No installed agents found.</div>}
         {missing.length > 0 && (
           <button className="side-sec-head" onClick={() => setShowMissing(!showMissing)}>
-            <Icon name={showMissing ? "chevronDown" : "chevronRight"} size={11} /> <span className="grow">Kurulu olmayanlar ({missing.length})</span>
+            <Icon name={showMissing ? "chevronDown" : "chevronRight"} size={11} /> <span className="grow">Not installed ({missing.length})</span>
           </button>
         )}
         {showMissing && missing.map((a) => (
@@ -402,11 +402,11 @@ function Agents({ ws, onShowAgent, onShowShell }: { ws: Workspace; onShowAgent: 
 
 type Busy = null | "commit" | "ai" | "fetch" | "pull" | "push" | "files";
 const GIT_ERR: [string, string][] = [
-  ["no-upstream", "Bu branch'in uzak karşılığı yok. Önce Push ile gönderin."],
-  ["pull-conflict", "Uzaktaki değişiklikler sizinkilerle çakışıyor. Pull geri alındı, dosyalarınız değişmedi. Çakışmayı terminalde ya da ajana çözdürün."],
-  ["agent is running", "Ajan çalışırken yapılamaz; bitmesini bekleyin."],
-  ["refusing to push to the default branch", "Ana branch'e buradan doğrudan gönderilmez; ayrı bir workspace'te çalışın ya da terminalden push edin."],
-  ["has no 'origin' remote", "Bu deponun uzak adresi (origin) yok."],
+  ["no-upstream", "This branch has no upstream. Push it first."],
+  ["pull-conflict", "The remote changes conflict with yours. The pull was undone and your files did not change. Resolve the conflict in the terminal or have the agent do it."],
+  ["agent is running", "Not possible while the agent is working; wait for it to finish."],
+  ["refusing to push to the default branch", "The main branch is not pushed to directly from here; work in a separate workspace or push from the terminal."],
+  ["has no 'origin' remote", "This repository has no remote (origin)."],
 ];
 const gitErr = (e: unknown) => GIT_ERR.find(([k]) => String(e).includes(k))?.[1] ?? String(e);
 
@@ -445,7 +445,7 @@ function SourceControl({ ws, onOpenDoc }: { ws: Workspace; onOpenDoc: (d: string
   const files = (action: "stage" | "unstage", paths: string[]) => act("files", async () => { await api.git(ws.id, { action, paths }); });
   const pull = (mode: "ff" | "merge" | "rebase") => act("pull", async () => {
     const n = Number((await api.git(ws.id, { action: "pull", mode })).message);
-    return n ? `${n} commit alındı.` : "Zaten güncel.";
+    return n ? `${n} commit${n === 1 ? "" : "s"} pulled.` : "Already up to date.";
   });
 
   const staged = st?.changes.filter((c) => c.staged) ?? [];
@@ -455,7 +455,7 @@ function SourceControl({ ws, onOpenDoc }: { ws: Workspace; onOpenDoc: (d: string
     const r = await api.commit(ws.id, msg.trim(), staged.length > 0);
     setMsg("");
     setPushed(null);
-    return `Commit oluşturuldu: ${r.commit.slice(0, 7)}`;
+    return `Commit created: ${r.commit.slice(0, 7)}`;
   });
 
   const row = (c: ScmChange, isStaged: boolean) => (
@@ -465,8 +465,8 @@ function SourceControl({ ws, onOpenDoc }: { ws: Workspace; onOpenDoc: (d: string
         <span className="ellipsis">{c.path.split("/").pop()}</span>
         <span className="muted tiny ellipsis">{c.path.split("/").slice(0, -1).join("/")}</span>
       </button>
-      {!isStaged && <button className="ibtn" title={c.status === "U" ? "Yeni dosyayı sil" : "Değişikliği geri al"} disabled={!!busy || working} onClick={() => setDiscard([c])}><Icon name="undo" size={12} /></button>}
-      <button className="ibtn" title={isStaged ? "Hazırlıktan çıkar (unstage)" : c.status === "C" ? "Çözüldü olarak işaretle" : "Commit'e hazırla (stage)"} disabled={!!busy} onClick={() => files(isStaged ? "unstage" : "stage", [c.path])}>
+      {!isStaged && <button className="ibtn" title={c.status === "U" ? "Delete new file" : "Discard changes"} disabled={!!busy || working} onClick={() => setDiscard([c])}><Icon name="undo" size={12} /></button>}
+      <button className="ibtn" title={isStaged ? "Unstage" : c.status === "C" ? "Mark as resolved" : "Stage"} disabled={!!busy} onClick={() => files(isStaged ? "unstage" : "stage", [c.path])}>
         {isStaged ? <span className="minus">−</span> : <Icon name="plus" size={12} />}
       </button>
     </div>
@@ -481,38 +481,38 @@ function SourceControl({ ws, onOpenDoc }: { ws: Workspace; onOpenDoc: (d: string
             <b className="mono ellipsis">{st.branch}</b>
             <span className="grow" />
             {st.branch !== st.base && (
-              <span className="tiny" title={`${st.base} branch'ine göre`}>
+              <span className="tiny" title={`Compared to ${st.base}`}>
                 <span className={st.ahead ? "add" : "muted"}>↑{st.ahead}</span> <span className={st.behind ? "del" : "muted"}>↓{st.behind}</span>
               </span>
             )}
-            <button className="ibtn" title="Yenile" onClick={changed}><Icon name="refresh" size={12} /></button>
+            <button className="ibtn" title="Refresh" onClick={changed}><Icon name="refresh" size={12} /></button>
           </div>
           <div className="muted tiny">
-            {st.upstream ? <>Uzak: <span className="mono">{st.upstream}</span> · gönderilecek {st.to_push}, alınacak {st.to_pull}</> : "Uzak branch yok"}
+            {st.upstream ? <>Remote: <span className="mono">{st.upstream}</span> · {st.to_push} to push, {st.to_pull} to pull</> : "No remote branch"}
           </div>
           <div className="scm-remote">
-            <button className="btn ghost sm" disabled={!!busy} title="Uzak deponun son durumunu öğren; dosyalar değişmez" onClick={() => act("fetch", async () => { await api.git(ws.id, { action: "fetch" }); return "Uzak durum güncellendi."; })}>{busy === "fetch" ? "…" : "Fetch"}</button>
+            <button className="btn ghost sm" disabled={!!busy} title="Get the latest state of the remote; files do not change" onClick={() => act("fetch", async () => { await api.git(ws.id, { action: "fetch" }); return "Remote state updated."; })}>{busy === "fetch" ? "…" : "Fetch"}</button>
             <button className="btn ghost sm" disabled={!!busy || working || !st.upstream} onClick={() => pull("ff")}>{busy === "pull" ? "…" : `Pull${st.to_pull ? ` ↓${st.to_pull}` : ""}`}</button>
-            <button className="btn ghost sm" disabled={!!busy || working} onClick={() => act("push", async () => { const r = await api.push(ws.id); setPushed(r); return `${r.branch} gönderildi.`; })}>{busy === "push" ? "…" : `Push${st.to_push ? ` ↑${st.to_push}` : ""}`}</button>
+            <button className="btn ghost sm" disabled={!!busy || working} onClick={() => act("push", async () => { const r = await api.push(ws.id); setPushed(r); return `${r.branch} pushed.`; })}>{busy === "push" ? "…" : `Push${st.to_push ? ` ↑${st.to_push}` : ""}`}</button>
           </div>
         </div>
       )}
       {diverged && (
         <div className="ask-bar col">
-          <span>Hem sizde hem uzakta yeni commit var. Nasıl birleştirilsin?</span>
+          <span>Both you and the remote have new commits. How should they be combined?</span>
           <div className="row">
             <button className="btn sm" onClick={() => pull("merge")}>Merge</button>
             <button className="btn sm" onClick={() => pull("rebase")}>Rebase</button>
-            <button className="btn ghost sm" onClick={() => setDiverged(false)}>Vazgeç</button>
+            <button className="btn ghost sm" onClick={() => setDiverged(false)}>Cancel</button>
           </div>
         </div>
       )}
       {discard && (
         <div className="ask-bar col">
-          <span>{discard.length === 1 ? <b className="mono">{discard[0].path}</b> : <b>{discard.length} dosya</b>}: {discard.every((c) => c.status === "U") ? "yeni dosya silinecek" : discard.some((c) => c.status === "U") ? "değişiklikler geri alınacak, yeni dosyalar silinecek" : "hazırlanmamış değişiklikler geri alınacak"}. Bu işlem geri alınamaz.</span>
+          <span>{discard.length === 1 ? <b className="mono">{discard[0].path}</b> : <b>{discard.length} files</b>}: {discard.every((c) => c.status === "U") ? "new files will be deleted" : discard.some((c) => c.status === "U") ? "changes will be discarded and new files deleted" : "unstaged changes will be discarded"}. This cannot be undone.</span>
           <div className="row">
-            <button className="btn danger sm" onClick={() => { const p = discard.map((c) => c.path); setDiscard(null); act("files", async () => { await api.git(ws.id, { action: "discard", paths: p }); }); }}>Değişiklikleri at</button>
-            <button className="btn ghost sm" onClick={() => setDiscard(null)}>Vazgeç</button>
+            <button className="btn danger sm" onClick={() => { const p = discard.map((c) => c.path); setDiscard(null); act("files", async () => { await api.git(ws.id, { action: "discard", paths: p }); }); }}>Discard changes</button>
+            <button className="btn ghost sm" onClick={() => setDiscard(null)}>Cancel</button>
           </div>
         </div>
       )}
@@ -522,41 +522,41 @@ function SourceControl({ ws, onOpenDoc }: { ws: Workspace; onOpenDoc: (d: string
       {st && st.changes.length > 0 && (
         <div className="commit-box pad8">
           <div className="commit-input">
-            <textarea rows={2} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Commit mesajı (Ctrl+Enter)"
+            <textarea rows={2} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Commit message (Ctrl+Enter)"
               onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && msg.trim() && !busy && !working) commit(); }} />
-            <button className="ibtn ai-btn" title="Mesajı yapay zekâ ile yaz" disabled={!writer || !!busy} onClick={() => act("ai", async () => {
+            <button className="ibtn ai-btn" title="Write the message with AI" disabled={!writer || !!busy} onClick={() => act("ai", async () => {
               const r = await api.aiText(ws.id, writer!, "commit");
               setMsg(r.body ? `${r.title}\n\n${r.body}` : r.title);
             })}>{busy === "ai" ? <span className="spin sm" /> : <Icon name="sparkle" size={14} />}</button>
           </div>
-          <button className="btn primary sm full" disabled={!msg.trim() || !!busy || working} onClick={commit} title={working ? "Ajan çalışırken commit yapılamaz" : ""}>
-            <Icon name="commit" size={13} /> {busy === "commit" ? "…" : staged.length ? `Hazırlananları commit et (${count})` : `Tümünü commit et (${count})`}
+          <button className="btn primary sm full" disabled={!msg.trim() || !!busy || working} onClick={commit} title={working ? "Cannot commit while the agent is working" : ""}>
+            <Icon name="commit" size={13} /> {busy === "commit" ? "…" : staged.length ? `Commit staged (${count})` : `Commit all (${count})`}
           </button>
         </div>
       )}
       {staged.length > 0 && (
         <div className="side-sec">
-          <div className="side-sec-head static"><span className="grow">Hazırlanmış</span><span>{staged.length}</span>
-            <button className="ibtn" title="Tümünü hazırlıktan çıkar" disabled={!!busy} onClick={() => files("unstage", [])}><span className="minus">−</span></button>
+          <div className="side-sec-head static"><span className="grow">Staged</span><span>{staged.length}</span>
+            <button className="ibtn" title="Unstage all" disabled={!!busy} onClick={() => files("unstage", [])}><span className="minus">−</span></button>
           </div>
           {staged.map((c) => row(c, true))}
         </div>
       )}
       {open.length > 0 && (
         <div className="side-sec">
-          <div className="side-sec-head static"><span className="grow">Değişiklikler</span><span>{open.length}</span>
-            <button className="ibtn" title="Tümünü geri al" disabled={!!busy || working} onClick={() => setDiscard(open.filter((c) => c.status !== "C"))}><Icon name="undo" size={12} /></button>
-            <button className="ibtn" title="Tümünü hazırla" disabled={!!busy} onClick={() => files("stage", [])}><Icon name="plus" size={12} /></button>
+          <div className="side-sec-head static"><span className="grow">Changes</span><span>{open.length}</span>
+            <button className="ibtn" title="Discard all" disabled={!!busy || working} onClick={() => setDiscard(open.filter((c) => c.status !== "C"))}><Icon name="undo" size={12} /></button>
+            <button className="ibtn" title="Stage all" disabled={!!busy} onClick={() => files("stage", [])}><Icon name="plus" size={12} /></button>
           </div>
           {open.map((c) => row(c, false))}
         </div>
       )}
-      {st && st.changes.length === 0 && <div className="empty sm">Commit edilmemiş değişiklik yok.</div>}
+      {st && st.changes.length === 0 && <div className="empty sm">No uncommitted changes.</div>}
       <Changes workspace={ws} branchOnly version={version} pushResult={pushed} />
       <CommitLog ws={ws} version={version} onOpen={(sha) => onOpenDoc(`commit:${sha}`)} />
       <div className="side-sec">
         <button className="side-sec-head" onClick={() => setShowHistory(!showHistory)}>
-          <Icon name={showHistory ? "chevronDown" : "chevronRight"} size={11} /> <span className="grow">Turlar ve geri alma noktaları</span>
+          <Icon name={showHistory ? "chevronDown" : "chevronRight"} size={11} /> <span className="grow">Turns and restore points</span>
         </button>
         {showHistory && <History workspace={ws} />}
       </div>
@@ -577,17 +577,17 @@ function CommitLog({ ws, version, onOpen }: { ws: Workspace; version: number; on
   return (
     <div className="side-sec">
       <button className="side-sec-head" onClick={() => setOpen(!open)}>
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={11} /> <span className="grow">Commit geçmişi</span>
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={11} /> <span className="grow">Commit history</span>
       </button>
       {err && <div className="err tiny">{err}</div>}
       {open && list.map((c) => (
         <button key={c.sha} className="log-row" onClick={() => onOpen(c.sha)} title={`${c.short} · ${c.author}\n${c.subject}`}>
-          <span className={`log-dot ${c.local ? "local" : ""}`} title={c.local ? "Henüz uzakta yok" : undefined} />
+          <span className={`log-dot ${c.local ? "local" : ""}`} title={c.local ? "Not on the remote yet" : undefined} />
           <span className="grow ellipsis">{c.subject}</span>
           <span className="muted tiny nowrap">{ago(c.when)}</span>
         </button>
       ))}
-      {open && more && <button className="link tiny side-note" onClick={next}>Daha eskiler</button>}
+      {open && more && <button className="link tiny side-note" onClick={next}>Older</button>}
     </div>
   );
 }
@@ -623,8 +623,8 @@ function Checks({ ws }: { ws: Workspace }) {
   return (
     <div className="checks">
       <div className="side-sec-head static">
-        <span className="grow">Kontroller</span>
-        <button className="ibtn" title="Yenile" onClick={load}><Icon name="refresh" size={12} /></button>
+        <span className="grow">Checks</span>
+        <button className="ibtn" title="Refresh" onClick={load}><Icon name="refresh" size={12} /></button>
       </div>
       {err && <div className="err tiny">{err}</div>}
       {list?.filter((c) => c.id !== "tests").map((c) => {
@@ -646,21 +646,21 @@ function Checks({ ws }: { ws: Workspace }) {
           <div className="ck-row">
             <span className={`ck-ic ${ic.cls}`}>{running ? <span className="spin sm" /> : <Icon name={ic.icon} size={12} />}</span>
             <div className="grow">
-              <div>Testler</div>
-              <div className="muted tiny mono ellipsis" title={tests.detail}>{tests.detail || "Test komutu ayarlanmadı"}</div>
+              <div>Tests</div>
+              <div className="muted tiny mono ellipsis" title={tests.detail}>{tests.detail || "No test command set"}</div>
               {test && !running && (
                 <div className="muted tiny">
-                  {test.ok ? "Geçti" : test.timed_out ? "Zaman aşımı" : `Başarısız (çıkış kodu ${test.exit_code ?? "?"})`} · {(test.duration_ms / 1000).toFixed(1)} sn
+                  {test.ok ? "Passed" : test.timed_out ? "Timed out" : `Failed (exit code ${test.exit_code ?? "?"})`} · {(test.duration_ms / 1000).toFixed(1)}s
                 </div>
               )}
             </div>
             {tests.detail
-              ? <button className="btn sm" disabled={running} onClick={run}><Icon name="play" size={12} /> {running ? "Çalışıyor…" : "Çalıştır"}</button>
-              : <button className="btn sm" onClick={() => s.setDialog({ kind: "projectSettings", projectId: ws.project_id })}>Ekle…</button>}
+              ? <button className="btn sm" disabled={running} onClick={run}><Icon name="play" size={12} /> {running ? "Running…" : "Run"}</button>
+              : <button className="btn sm" onClick={() => s.setDialog({ kind: "projectSettings", projectId: ws.project_id })}>Add…</button>}
           </div>
         );
       })()}
-      {test && <pre className="test-out">{test.output || "(çıktı yok)"}</pre>}
+      {test && <pre className="test-out">{test.output || "(no output)"}</pre>}
     </div>
   );
 }

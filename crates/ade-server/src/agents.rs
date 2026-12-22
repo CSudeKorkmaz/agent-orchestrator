@@ -60,14 +60,14 @@ fn explain(agent: &str, msg: &str) -> String {
         return msg.to_string();
     }
     let (name, how) = match agent {
-        "claude" => ("Claude Code", "bir terminalde `claude` yazıp açılan ekranda /login komutunu çalıştırın"),
-        "cursor" => ("Cursor Agent", "bir terminalde `cursor-agent login` çalıştırın"),
-        "codex" => ("Codex", "bir terminalde `codex login` çalıştırın"),
-        "gemini" => ("Gemini CLI", "bir terminalde `gemini` yazıp oturum açın"),
-        "opencode" => ("OpenCode", "bir terminalde `opencode auth login` çalıştırın"),
-        _ => ("Ajan", "ajanın kendi giriş komutunu bir terminalde çalıştırın"),
+        "claude" => ("Claude Code", "run `claude` in a terminal and enter /login on the screen that opens"),
+        "cursor" => ("Cursor Agent", "run `cursor-agent login` in a terminal"),
+        "codex" => ("Codex", "run `codex login` in a terminal"),
+        "gemini" => ("Gemini CLI", "run `gemini` in a terminal and sign in"),
+        "opencode" => ("OpenCode", "run `opencode auth login` in a terminal"),
+        _ => ("The agent", "run the agent's own login command in a terminal"),
     };
-    format!("{name} bu bilgisayarda oturum açmamış. Giriş yapmak için {how}, sonra mesajı tekrar gönderin. (Ajanın mesajı: {})", msg.trim())
+    format!("{name} is not signed in on this computer. To sign in, {how}, then send the message again. (Agent's message: {})", msg.trim())
 }
 
 pub fn is_known(id: &str) -> bool {
@@ -77,10 +77,10 @@ pub fn is_known(id: &str) -> bool {
 /// A bot's identity in front of the first instruction of a conversation.
 fn with_identity(bot: Option<&ade_protocol::Bot>, prompt: Option<&str>) -> Option<String> {
     let Some(b) = bot.filter(|b| !b.identity.trim().is_empty()) else { return prompt.map(str::to_string) };
-    let head = format!("Sen \"{}\" adlı botsun. Kimliğin ve görevin:\n{}\n", b.name, b.identity.trim());
+    let head = format!("You are the bot named \"{}\". Your identity and role:\n{}\n", b.name, b.identity.trim());
     Some(match prompt {
         Some(p) => format!("{head}\n---\n\n{p}"),
-        None => format!("{head}\nKendini kısaca tanıt ve talimat bekle."),
+        None => format!("{head}\nBriefly introduce yourself and wait for instructions."),
     })
 }
 
@@ -268,7 +268,7 @@ fn clip(s: String, n: usize) -> String {
     while !s.is_char_boundary(end) {
         end -= 1;
     }
-    format!("{}\n… ({} bayt daha)", &s[..end], s.len() - end)
+    format!("{}\n… ({} more bytes)", &s[..end], s.len() - end)
 }
 
 /// Turns one line of an agent's JSON stream into ADE events.
@@ -630,7 +630,7 @@ impl Agents {
         let s = spec(agent).ok_or_else(|| anyhow!("unknown agent '{agent}'"))?;
         let o = self.agent_override(agent);
         if !o.command.trim().is_empty() {
-            return self.resolve(s).ok_or_else(|| anyhow!("{}: '{}' bulunamadı (Ayarlar → Ajanlar'daki komutu kontrol edin)", s.name, o.command.trim()));
+            return self.resolve(s).ok_or_else(|| anyhow!("{}: '{}' not found (check the command in Settings → Agents)", s.name, o.command.trim()));
         }
         self.resolve(s).ok_or_else(|| anyhow!("{} is not installed ({})", s.name, s.install))
     }
@@ -972,7 +972,7 @@ mod tests {
         let mut p = StreamParser::new("claude");
         let v = p.line(r#"{"type":"system","subtype":"init","session_id":"s1"}"#);
         assert_eq!(v, vec![Parsed::Session("s1".into())]);
-        let v = p.line(r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Bakıyorum"},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"a.txt"}}]}}"#);
+        let v = p.line(r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Looking"},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"a.txt"}}]}}"#);
         assert_eq!(v.len(), 2);
         let v = p.line(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"hi"}]}]}}"#);
         assert!(matches!(&v[0], Parsed::Event(EventKind::ToolResult { output, .. }) if output == "hi"));
@@ -985,8 +985,8 @@ mod tests {
         let mut p = StreamParser::new("opencode");
         let v = p.line(r#"{"type":"tool_use","sessionID":"ses_1","part":{"id":"x","tool":"read","state":{"status":"completed","input":{"path":"a.txt"},"output":"1: hi"}}}"#);
         assert_eq!(v.len(), 3);
-        let v = p.line(r#"{"type":"text","sessionID":"ses_1","part":{"type":"text","text":"Selam."}}"#);
-        assert!(v.contains(&Parsed::Event(EventKind::AssistantText { text: "Selam.".into() })));
+        let v = p.line(r#"{"type":"text","sessionID":"ses_1","part":{"type":"text","text":"Hello."}}"#);
+        assert!(v.contains(&Parsed::Event(EventKind::AssistantText { text: "Hello.".into() })));
         let mut c = StreamParser::new("cursor");
         let v = c.line(r#"{"type":"tool_call","subtype":"started","call_id":"c1","tool_call":{"readToolCall":{"args":{"path":"a.txt"}}}}"#);
         assert!(matches!(&v[0], Parsed::Event(EventKind::ToolCall { name, .. }) if name == "read"));

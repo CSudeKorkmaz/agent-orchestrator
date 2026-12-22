@@ -307,20 +307,20 @@ export function closeCurrentTab(s: Store) {
 // ── shared helpers ──
 
 export const STATUS_TR: Record<string, string> = {
-  queued: "Sırada", planning: "Düşünüyor", executing: "Çalışıyor", awaiting_approval: "Onay bekliyor", idle: "Sizi bekliyor",
-  checkpointing: "Kaydediyor", completed: "Tamamlandı", failed: "Hata", cancelled: "Durduruldu",
+  queued: "Queued", planning: "Thinking", executing: "Running", awaiting_approval: "Waiting for approval", idle: "Waiting for you",
+  checkpointing: "Saving", completed: "Completed", failed: "Failed", cancelled: "Stopped",
 };
 
 export const runTitle = (prompt: string) => {
   const line = prompt.split("\n")[0].trim();
-  return line.length > 60 ? line.slice(0, 57) + "…" : line || "Görev";
+  return line.length > 60 ? line.slice(0, 57) + "…" : line || "Task";
 };
 
 export function ago(iso: string): string {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 45) return "şimdi";
-  if (s < 3600) return `${Math.round(s / 60)} dk`;
-  if (s < 86400) return `${Math.round(s / 3600)} sa`;
+  if (s < 45) return "now";
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.round(s / 3600)}h`;
   return `${Math.round(s / 86400)} g`;
 }
 

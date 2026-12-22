@@ -15,7 +15,7 @@ export default function StatusDot({ status, size = 10 }: { status: RunStatus | "
     <span
       className={`sdot ${cls}`}
       style={{ width: size, height: size }}
-      title={status === "none" ? "Boşta" : STATUS_TR[status]}
+      title={status === "none" ? "Idle" : STATUS_TR[status]}
     />
   );
 }

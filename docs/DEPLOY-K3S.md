@@ -1,33 +1,35 @@
-# ADE'yi k3s kümesine kurmak
+# Installing ADE on the k3s cluster
 
-Bu belge ADE'nin `gpu-node-1` / `gpu-node-2` k3s kümesindeki kurulumunu anlatır.
-Her şey `ade` namespace'indedir; kümedeki diğer ekiplerin kaynaklarına dokunulmaz.
+This document describes the ADE installation on the `gpu-node-1` / `gpu-node-2` k3s cluster.
+Everything is in the `ade` namespace; the resources of other teams on the cluster are not touched.
 
-## Bileşenler
+## Components
 
-| Kaynak | Ne yapar |
+| Resource | What it does |
 |---|---|
-| `deploy/ade-server` | ADE kontrol düzlemi (API, ajan motoru, worktree'ler, denetim kaydı). Tek kopya, `gpu-node-1`'e sabit. |
-| `pvc/ade-data` (50 Gi) | SQLite veritabanı, git önbellekleri, worktree'ler. |
-| `svc/ade-server` NodePort **30787** | Masaüstü uygulamasının bağlandığı adres. |
-| `deploy/ade-llm` | vLLM ile **Qwen3-32B-FP8**: araç çağırma açık, 40K bağlam. |
-| vGPU dilimi | Volcano/HAMi: H200'ün **100 GB** belleği ve **%60** işlem gücü, `inference-queue` kuyruğunda. |
-| `pvc/ade-models` (80 Gi) | Model ağırlıkları. İlk açılışta Hugging Face'ten indirilir, sonraki açılışlarda yeniden indirilmez. |
-| `netpol/ade-llm-only-from-ade-server` | Modele yalnızca ade-server erişebilir; kod namespace dışına çıkmaz. |
+| `deploy/ade-server` | ADE control plane (API, agent engine, worktrees, audit log). Single replica, pinned to `gpu-node-1`. |
+| `pvc/ade-data` (50 Gi) | SQLite database, git caches, worktrees. |
+| `svc/ade-server` NodePort **30787** | The address the desktop app connects to. |
+| `deploy/ade-llm` | **Qwen3-32B-FP8** on vLLM: tool calling enabled, 40K context. |
+| vGPU slice | Volcano/HAMi: **100 GB** of the H200's memory and **60%** of its compute, in the `inference-queue` queue. |
+| `pvc/ade-models` (80 Gi) | Model weights. Downloaded from Hugging Face on first start, not downloaded again afterwards. |
+| `netpol/ade-llm-only-from-ade-server` | Only ade-server can reach the model; code does not leave the namespace. |
 
-Model gateway'de `external = false` olarak tanımlıdır. Bu yüzden "harici modele izin yok" işaretli projeler de bu modeli kullanabilir.
+The model is defined with `external = false` in the gateway, so projects marked "no external models" can use it too.
 
-## Kurulum / güncelleme
+## Install / update
 
-Komutlar repo kökünde, geliştirici makinesinde çalıştırılır.
+Run the commands from the repo root on the developer machine.
 
-1. Kaynakları sunucuya gönderin:
+`user@your-server`, `gpu-node-1` and `gpu-node-2` are placeholders: replace them with your own SSH target and node names. Keep the real values out of the repository (for example in the git-ignored `.ade-data/` folder).
+
+1. Send the sources to the server:
 
    ```bash
    rsync -az --delete --exclude-from=.dockerignore ./ user@your-server:~/ade-build/
    ```
 
-2. İmajı sunucuda derleyip registry'ye gönderin ve kurun:
+2. Build the image on the server, push it to the registry and install it:
 
    ```bash
    ssh user@your-server '
@@ -37,66 +39,66 @@ Komutlar repo kökünde, geliştirici makinesinde çalıştırılır.
      sed "s#__IMAGE__#127.0.0.1:5000/ade/ade-server:$TAG#; s#__NODE__#gpu-node-1#" deploy/k8s/ade.yaml | KUBECONFIG=~/.kube/config kubectl apply -f -'
    ```
 
-`ade-server` güncellemelerinde açık görevler kaybolmaz. Sunucu yeniden başlarken `recover()` yarım kalan görevleri sürdürür; onay bekleyenler beklemeye devam eder.
+Open tasks are not lost when `ade-server` is updated. As the server restarts, `recover()` resumes unfinished tasks; those waiting for approval keep waiting.
 
-## İlk yönetici ve anahtarlar
+## First administrator and keys
 
-İlk yönetici kullanıcıyı oluşturun:
+Create the first administrator:
 
 ```bash
-ssh user@your-server 'KUBECONFIG=~/.kube/config kubectl -n ade exec deploy/ade-server -- ade-server user-add --name <ad> --admin'
+ssh user@your-server 'KUBECONFIG=~/.kube/config kubectl -n ade exec deploy/ade-server -- ade-server user-add --name <name> --admin'
 ```
 
-Komutun çıktısındaki anahtarı güvenli bir yerde saklayın. Sonraki kullanıcıları uygulamadaki **Yönetim → Kullanıcılar** ekranından ekleyebilirsiniz.
+Store the key from the command's output in a safe place. You can add further users from **Administration → Users** in the app.
 
-## Masaüstünden bağlanma
+## Connecting from the desktop
 
-Masaüstü uygulaması uzak sunuculara yalnızca **HTTPS** ile bağlanır. TLS kurulana kadar SSH tüneli kullanın:
+The desktop app connects to remote servers only over **HTTPS**. Until TLS is set up, use an SSH tunnel:
 
 ```bash
 ssh -N -L 8788:127.0.0.1:30787 user@your-server
 ```
 
-Ardından uygulamada sunucu adresi olarak `http://127.0.0.1:8788` girin. 8788 portu, yerel geliştirme sunucusunun kullandığı 8787 ile çakışmasın diye seçildi.
+Then enter `http://127.0.0.1:8788` as the server address in the app. Port 8788 was chosen so it does not clash with 8787, used by the local development server.
 
-## Ölçülen performans (21.12.2026)
+## Measured performance (2026-12-21)
 
-- Tek akışta yaklaşık **77 token/sn** üretim. CUDA graph açık, H200'ün %60 işlem gücü kullanılıyor.
-- KV önbelleği 56 GB (yaklaşık 230 bin token). 40K bağlamla aynı anda 5–6 uzun istek karşılanabiliyor.
-- Demo görev, "calc.py'ye mul/div ekle, testleri çalıştır, README'yi tamamla", yaklaşık **1 dakikada** bitti ve testler geçti.
-- `--enforce-eager` ile hız yaklaşık 22 token/sn'ye düşüyor; HAMi ile CUDA graph sorunsuz çalıştığı için bu bayrak kullanılmıyor.
+- About **77 tokens/s** generation in a single stream. CUDA graph is on, using 60% of the H200's compute.
+- The KV cache is 56 GB (about 230 thousand tokens). With 40K context, 5–6 long requests can be served at once.
+- The demo task, "add mul/div to calc.py, run the tests, complete the README", finished in about **1 minute** and the tests passed.
+- With `--enforce-eager` the speed drops to about 22 tokens/s; CUDA graph works fine with HAMi, so the flag is not used.
 
-## Projeler
+## Projects
 
-Projenin git deposu sunucu pod'undan erişilebilir olmalıdır (kurum içi git sunucusu veya HTTPS). Özel depolar için okuma yetkili bir deploy anahtarı veya token gerekir. Bu, sonraki adımda Secret olarak eklenecek.
+The project's git repository must be reachable from the server pod (in-house git server or HTTPS). Private repositories need a read-only deploy key or token. This will be added as a Secret in a later step.
 
-## Claude'u açmak (opsiyonel)
+## Enabling Claude (optional)
 
 ```bash
 kubectl -n ade create secret generic ade-llm-keys --from-literal=ADE_ANTHROPIC_API_KEY=...
 kubectl -n ade rollout restart deploy/ade-server
 ```
 
-Harici model yalnızca `allow_external_llm` açık projelerde kullanılabilir.
+The external model can only be used in projects with `allow_external_llm` enabled.
 
-## Issue takip araçları (opsiyonel)
+## Issue trackers (optional)
 
-GitHub/GitLab herkese açık depolar anahtarsız çalışır; özel depolar, Jira ve Linear için anahtarlar aynı Secret'a eklenir:
+Public GitHub/GitLab repositories work without a key; keys for private repositories, Jira and Linear go into the same Secret:
 
 ```bash
 kubectl -n ade create secret generic ade-llm-keys --dry-run=client -o yaml \
   --from-literal=ADE_GITHUB_TOKEN=... --from-literal=ADE_GITLAB_TOKEN=... \
-  --from-literal=ADE_JIRA_URL=https://jira.kurum.local --from-literal=ADE_JIRA_TOKEN=... \
+  --from-literal=ADE_JIRA_URL=https://jira.company.local --from-literal=ADE_JIRA_TOKEN=... \
   --from-literal=ADE_LINEAR_API_KEY=... | kubectl apply -f -
 kubectl -n ade rollout restart deploy/ade-server
 ```
 
-(Mevcut Secret'taki anahtarları da aynı komuta ekleyin; `apply` Secret'ı bütünüyle değiştirir.) Jira Cloud için `ADE_JIRA_EMAIL` de gerekir.
+(Include the keys already in the Secret in the same command; `apply` replaces the Secret as a whole.) Jira Cloud also needs `ADE_JIRA_EMAIL`.
 
-## Bilinen sınırlar / sıradakiler
+## Known limits / next steps
 
-- **Ajan izolasyonu:** Ajan komutları şimdilik ade-server konteynerinin içinde çalışıyor. Konteyner root değil, ama workspace'ler aynı konteyneri paylaşıyor. Sıradaki adım `KubeRuntime`: her workspace için ayrı pod, kaynak sınırı ve ağ kısıtı.
-- **TLS:** ingress-nginx şu an yalnızca küme içinde. Kurum içi bir sertifika ile Ingress eklenince SSH tüneline gerek kalmaz.
-- **Bağlam:** Model bağlamı 40K (YaRN ile 128K'ya çıkarılabilir). Çok uzun görevlerde bağlam dolarsa görev hata ile biter; geçmişi özetleme (compaction) henüz yok.
-- **Önizleme:** Önizlenen uygulamanın kendi `/v1/` ve `/__ade/` yolları ADE'ninkilerle çakışır ve önizlemede çalışmaz. Tasarım modu seçimleri sunucu belleğinde tutulur, yeniden başlatmada silinir.
-- **Disk:** `ade-data` ve `ade-models` local-path olduğu için `gpu-node-1`'e bağlı.
+- **Agent isolation:** agent commands currently run inside the ade-server container. The container is not root, but workspaces share it. The next step is `KubeRuntime`: a separate pod, resource limits and network restrictions for each workspace.
+- **TLS:** ingress-nginx is currently cluster-internal only. Once an Ingress with an in-house certificate is added, the SSH tunnel is no longer needed.
+- **Context:** the model context is 40K (can be raised to 128K with YaRN). If the context fills up in a very long task, the task ends with an error; summarizing the history (compaction) does not exist yet.
+- **Preview:** the previewed app's own `/v1/` and `/__ade/` paths clash with ADE's and do not work in the preview. Design mode selections are kept in server memory and are lost on restart.
+- **Disk:** `ade-data` and `ade-models` are local-path volumes, so they are tied to `gpu-node-1`.

@@ -1,5 +1,5 @@
 // ADE design mode: injected into previewed pages by the ADE server.
-// Click "Tasarım modu", hover an element, click it: its selector, HTML and key
+// Click "Design mode", hover an element, click it: its selector, HTML and key
 // styles are sent to the workspace's message box in ADE.
 (() => {
   if (window.__adeDesign) return;
@@ -29,7 +29,7 @@
              padding: 1px 5px; border-radius: 3px; display: none; white-space: nowrap; }
     </style>
     <div class="box"></div><div class="tag"></div>
-    <div class="bar"><span class="toast"></span><button title="Bir öğeye tıklayıp ajana gönderin">◆ Tasarım modu</button></div>`;
+    <div class="bar"><span class="toast"></span><button title="Click an element and send it to the agent">◆ Design mode</button></div>`;
   const box = shadow.querySelector(".box");
   const tag = shadow.querySelector(".tag");
   const btn = shadow.querySelector("button");
@@ -66,7 +66,7 @@
   const set = (v) => {
     on = v;
     btn.classList.toggle("on", on);
-    btn.textContent = on ? "Bir öğe seçin… (Esc)" : "◆ Tasarım modu";
+    btn.textContent = on ? "Pick an element… (Esc)" : "◆ Design mode";
     document.documentElement.style.cursor = on ? "crosshair" : "";
     if (!on) hide();
   };
@@ -112,9 +112,9 @@
     set(false);
     try {
       const res = await fetch("/__ade/pick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pick), credentials: "same-origin" });
-      flash(res.ok ? "✓ ADE'deki mesaj kutusuna eklendi" : `Gönderilemedi (${res.status})`, res.ok);
+      flash(res.ok ? "✓ Added to the message box in ADE" : `Could not send (${res.status})`, res.ok);
     } catch {
-      flash("ADE sunucusuna ulaşılamadı", false);
+      flash("Could not reach the ADE server", false);
     }
   }, true);
 })();

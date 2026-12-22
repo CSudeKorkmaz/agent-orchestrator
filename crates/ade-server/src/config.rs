@@ -77,7 +77,7 @@ fn d_models() -> Vec<ModelConfig> {
     vec![
         ModelConfig {
             id: "mock".into(),
-            display_name: Some("Mock (test, anahtarsız)".into()),
+            display_name: Some("Mock (test, no key)".into()),
             provider: ProviderKind::Mock,
             model: "mock".into(),
             base_url: None,

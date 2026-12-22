@@ -136,7 +136,7 @@ pub fn valid_port(port: u16, own: u16) -> bool {
 pub async fn open(State(s): State<AppState>, req: Request) -> Response {
     let t = req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("t=")).unwrap_or("").to_string();
     let Some(target) = s.previews.pending.lock().unwrap().remove(&t).filter(|t| t.exp > Utc::now()) else {
-        return (StatusCode::UNAUTHORIZED, "Önizleme bağlantısının süresi doldu; ADE'den yeniden açın.").into_response();
+        return (StatusCode::UNAUTHORIZED, "The preview link has expired; open it again from ADE.").into_response();
     };
     let tok = random_secret("ade_pv_");
     let hours = s.session_ttl_hours.max(1);
@@ -205,8 +205,8 @@ pub async fn proxy(State(s): State<AppState>, req: Request) -> Response {
             [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
             format!(
                 "<!doctype html><meta charset=utf-8><body style='font:14px system-ui;padding:40px;background:#111;color:#ddd'>\
-                 <h2>Önizleme: {} portunda yanıt yok</h2><p>Workspace'te geliştirme sunucusunu bu portta başlatın \
-                 (ör. <code>npm run dev -- --port {}</code>) ve sayfayı yenileyin.</p><p style='color:#888'>{}</p>",
+                 <h2>Preview: no response on port {}</h2><p>Start the development server on this port in the workspace \
+                 (e.g. <code>npm run dev -- --port {}</code>) and reload the page.</p><p style='color:#888'>{}</p>",
                 t.port,
                 t.port,
                 html_escape(&e.to_string())
@@ -363,8 +363,8 @@ mod tests {
         assert_eq!(strip_cookie("a=1; ade_pv=secret; b=2").as_deref(), Some("a=1; b=2"));
         assert_eq!(strip_cookie("ade_pv=secret"), None);
         assert!(!valid_port(80, 8787) && !valid_port(8787, 8787) && valid_port(5173, 8787));
-        let mut s = "çççç".to_string();
+        let mut s = "éééé".to_string();
         clip(&mut s, 3);
-        assert_eq!(s, "ç…");
+        assert_eq!(s, "é…");
     }
 }

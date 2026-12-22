@@ -104,7 +104,7 @@ async fn ensure_home(db: &db::Db, dir: &std::path::Path, user: uuid::Uuid) -> an
     if !dir.join(".git").exists() {
         git(dir, &["init", "-q", "-b", "main"], None).await?;
         if !dir.join("README.md").exists() {
-            std::fs::write(dir.join("README.md"), "# Home\n\nHızlı denemeler ve depoya bağlı olmayan işler için ADE çalışma klasörü.\n")?;
+            std::fs::write(dir.join("README.md"), "# Home\n\nADE working folder for quick experiments and work not tied to a repository.\n")?;
         }
         git(dir, &["add", "-A"], None).await?;
         git(dir, &["commit", "-q", "-m", "Home"], None).await?;

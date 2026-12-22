@@ -1,103 +1,103 @@
 # ADE — Agentic Development Environment
 
-Kurum içi, çoklu-ajan geliştirme ortamı: **Tauri v2 masaüstü istemci** + **Rust kontrol düzlemi** + **özel ajan motoru**.
-Mimari kararlar ve "şimdi / koşullu / sonra" tablosu: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+An in-house, multi-agent development environment: **Tauri v2 desktop client** + **Rust control plane** + **custom agent engine**.
+Architecture decisions and the "now / conditional / later" table: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Masaüstü uygulaması (yerel mod, varsayılan)
+## Desktop app (local mode, default)
 
-Uygulama açıldığında ajan motoru **uygulamanın içinde, bu bilgisayarda** başlar; giriş gerekmez. Ajanlar sizin kurulu
-kodlama araçlarınızdır (Claude Code, Codex, Cursor Agent, OpenCode, Gemini CLI; terminal modunda ayrıca Qwen, Copilot,
-Aider, Goose, Amp) ve kendi aboneliklerinizle çalışır.
+When the app opens, the agent engine starts **inside the app, on this computer**; no sign-in is needed. The agents are the
+coding tools you have installed (Claude Code, Codex, Cursor Agent, OpenCode, Gemini CLI; in terminal mode also Qwen, Copilot,
+Aider, Goose, Amp), and they run on your own subscriptions.
 
 ```bash
 corepack pnpm install
-corepack pnpm dev                 # Tauri uygulamasını açar; motor kendiliğinden başlar
+corepack pnpm dev                 # opens the Tauri app; the engine starts by itself
 ```
 
-- **İlk açılış**: çalışma şekli (Sohbet / Terminal), bilgisayarda bulunan ajanlardan varsayılanı, YOLO (izin sormadan) ve tema
-  (koyu / açık / yüksek kontrast). Hepsi sonra Ayarlar'dan (Ctrl+,) ya da her workspace'in üst çubuğundan değişir.
-- **Sol şerit**: ⋯ menüsü (Dosya / Düzen / Görünüm / Pencere), Workspaces, Etkinlik, Görevler, Otomasyonlar.
-- **Workspaces**: Botlar (yakında), projeler ve workspace'ler. İlk açılışta `~/ade/projects/Home` deposu ve onun klasöründe
-  çalışan **My workspace** oluşturulur. "Depo ekle" ile bilgisayardaki herhangi bir git klasörü eklenir; her yeni görev o
-  deponun ayrı bir branch'inde git worktree olarak `~/ade/worktrees/<proje>/<branch>` altında açılır (ana klasöre dokunulmaz).
-- **Workspace ekranı**: solda klasördeki kabuk, ortada seçili ajan (sohbet ya da ajanın kendi terminal arayüzü), sağda
-  inceleme paneli: turlar (her turdan önce/sonra otomatik geri alma noktası, tur farkı, "Buraya geri al"), değişiklikler, önizleme.
-- **Durum motoru**: terminal modundaki ajanın çıktısını izler: Çalışıyor / Onay bekliyor / Sizi bekliyor / Bitti. Çalışma bitince
-  dosyalar değiştiyse geri alma noktası alır. Etkinlik ekranı "sizi bekleyenler"i en üstte gösterir.
-- Terminaller panel, sekme ya da arayüz yenilense de kopmaz; uygulama kapanınca (motor uygulamanın içinde olduğu için) durur.
-- Tarayıcıda geliştirmek için: `ade-server local --data-dir .ade-local` (adres ekrana, oturum anahtarı `.ade-local/local-token`
-  dosyasına yazılır). `ADE_HOME` ile `~/ade` yerine başka klasör kullanılabilir.
+- **First launch**: how you work (Chat / Terminal), the default among the agents found on the computer, YOLO (no permission prompts) and the theme
+  (dark / light / high contrast). All of it can be changed later in Settings (Ctrl+,) or from the top bar of each workspace.
+- **Left rail**: ⋯ menu (File / Edit / View / Window), Workspaces, Activity, Tasks, Automations.
+- **Workspaces**: bots, projects and workspaces. The first launch creates the `~/ade/projects/Home` repository and
+  **My workspace**, which runs in that folder. "Add project" adds any git folder on the computer; every new task opens on a separate branch
+  of that repository as a git worktree under `~/ade/worktrees/<project>/<branch>` (the main folder is not touched).
+- **Workspace screen**: a shell in the folder, the selected agent (chat, or the agent's own terminal interface) and
+  a review panel: turns (automatic restore point before/after each turn, turn diff, "Restore to here"), changes, preview.
+- **Status engine**: watches the output of agents in terminal mode: Running / Waiting for approval / Waiting for you / Finished. When a run ends
+  and files changed, it takes a restore point. The Activity screen shows "Waiting for you" at the top.
+- Terminals survive panel, tab and interface reloads; they stop when the app closes (the engine lives inside the app).
+- To develop in the browser: `ade-server local --data-dir .ade-local` (the address is printed, the session key is written to
+  `.ade-local/local-token`). Set `ADE_HOME` to use a folder other than `~/ade`.
 
-## Ekip sunucusu (isteğe bağlı)
+## Team server (optional)
 
-Gereken: Rust (stable), Node 20+, git, Linux'ta `webkit2gtk-4.1` ve çalışan bir Secret Service (GNOME Keyring/KWallet).
-`npm` yoksa `corepack pnpm …` kullanın.
+Requirements: Rust (stable), Node 20+, git, and on Linux `webkit2gtk-4.1` and a running Secret Service (GNOME Keyring/KWallet).
+If you do not have `npm`, use `corepack pnpm …`.
 
 ```bash
-./scripts/dev-setup.sh            # demo repo + admin kullanıcı + "demo" projesi; API anahtarı .ade-data/dev-api-key.txt
+./scripts/dev-setup.sh            # demo repo + admin user + "demo" project; API key in .ade-data/dev-api-key.txt
 target/debug/ade-server serve     # http://127.0.0.1:8787
 corepack pnpm install
-corepack pnpm dev                 # Tauri uygulamasını açar
+corepack pnpm dev                 # opens the Tauri app
 ```
 
-Uygulamada sunucu adresi `http://127.0.0.1:8787`, API anahtarı `.ade-data/dev-api-key.txt` içindeki değer.
-Gerçek bir model için `ADE_ANTHROPIC_API_KEY` ortam değişkenini sunucuda ayarlayın (ya da `ade-server.toml`'da bir vLLM uç noktası tanımlayın) ve projeyi `--allow-external-llm` ile kaydedin.
+In the app, the server address is `http://127.0.0.1:8787` and the API key is the value in `.ade-data/dev-api-key.txt`.
+For a real model, set the `ADE_ANTHROPIC_API_KEY` environment variable on the server (or define a vLLM endpoint in `ade-server.toml`) and register the project with `--allow-external-llm`.
 
-## Arayüzde neler var
+## What the interface offers
 
-- **Farkları incele** (tam ekran): tüm branch ya da yalnızca commit edilmemiş değişiklikler, satır numaraları, F7 / Shift+F7 ile değişiklikler arası gezinme. Ajanın yazdığı ve sonradan elle değiştirilmemiş satırlar mor çizgiyle işaretlenir.
-- **Satıra not → ajana gönder**: satırın yanındaki + ile (Shift+tık ile aralık) not bırakın; "Ajana gönder" tüm notları dosya:satır bilgisiyle tek talimat yapar. Notlar bu cihazda saklanır.
-- **Git akışı** (sağ panel): yapay zekâyla commit mesajı → Commit → Push (ana branch'e asla, force asla) → PR/MR bağlantısı (GitHub, GitLab, Bitbucket) ve yapay zekâyla PR metni.
-- **Kalıcı terminal**: kabuk sunucuda yaşar; panel, uygulama veya VPN kapansa da çalışmaya devam eder, yeniden bağlanınca son çıktı geri gelir.
-- **@ ile dosya ekleme** mesaj kutusunda.
-- **Yarıştır**: aynı görevi birden fazla modele ayrı workspace'lerde verip süre, adım, token, test ve değişiklikleri yan yana karşılaştırın; kazananı seçip diğerlerini silin.
-- **Yeni görev** (Ctrl+N veya sol üstteki düğme): proje, branch, talimat ve model tek pencerede. Workspace adı talimattan üretilir; birden çok model seçilirse (Ctrl+tık) görev yarışa dönüşür.
-- **Issue'dan başlat**: GitHub ve GitLab issue'ları depo adresinden otomatik bulunur; Jira (`jira:ANAHTAR`) ve Linear (`linear:TAKIM`) proje ayarlarından bağlanır. Erişim anahtarları sunucudadır (`ADE_GITHUB_TOKEN`, `ADE_GITLAB_TOKEN`, `ADE_JIRA_URL` + `ADE_JIRA_TOKEN` [+ `ADE_JIRA_EMAIL`], `ADE_LINEAR_API_KEY`).
-- **Sohbet + terminal**: sohbet başlığındaki "Terminal" ile workspace kabuğu sohbetin yanında açılır.
-- **Önizleme ve tasarım modu**: sağ paneldeki Önizleme sekmesi, workspace'te çalışan geliştirme sunucularını listeler ve uygulamayı ayrı bir pencerede ADE üzerinden açar (Vite HMR dahil). Sayfadaki "◆ Tasarım modu" ile bir öğeye tıklayınca HTML'i ve hesaplanan stilleri mesaj kutusuna eklenir. Ekran görüntüsü eklenmez: kurum içi model metin tabanlı.
-- **Ana branch'e birleştir**: projede açıksa (Yönetim → proje ayarları) commit'ler PR açmadan ana branch'e eklenir; mümkünse fast-forward, değilse merge commit; çakışmada hiçbir şey değişmez.
-- **Arşivle**: workspace klasörü silinir, branch ve geçmiş kalır; "Arşiv" bölümünden geri yüklenebilir. Commit edilmemiş değişiklik varsa arşivlenmez.
-- **Görev panosu** (Liste / Pano), durum çubuğunda model başına bugünkü kullanım, Yönetim → Kullanım'da kullanıcı/model bazında token raporu.
+- **Review changes** (full screen): the whole branch or only uncommitted changes, line numbers, F7 / Shift+F7 to move between changes. Lines written by the agent and not edited by hand since are marked with a purple bar.
+- **Note on a line → send to agent**: leave a note with the + next to a line (Shift+click for a range); "Send to agent" turns all notes into one instruction with file:line references. Notes are stored on this device.
+- **Git flow** (right panel): AI commit message → Commit → Push (never to the main branch, never forced) → PR/MR link (GitHub, GitLab, Bitbucket) and AI-written PR text.
+- **Persistent terminal**: the shell lives on the server; it keeps running when the panel, the app or the VPN closes, and recent output comes back on reconnect.
+- **Add files with @** in the message box.
+- **Race**: give the same task to several models in separate workspaces and compare duration, steps, tokens, tests and changes side by side; pick the winner and delete the others.
+- **New task** (Ctrl+N or the button at the top left): project, branch, instructions and model in one window. The workspace name is derived from the instructions; selecting several models (Ctrl+click) turns the task into a race.
+- **Start from an issue**: GitHub and GitLab issues are detected from the repository address; Jira (`jira:KEY`) and Linear (`linear:TEAM`) are connected in the project settings. Access tokens live on the server (`ADE_GITHUB_TOKEN`, `ADE_GITLAB_TOKEN`, `ADE_JIRA_URL` + `ADE_JIRA_TOKEN` [+ `ADE_JIRA_EMAIL`], `ADE_LINEAR_API_KEY`).
+- **Chat + terminal**: "Terminal" in the chat header opens the workspace shell next to the chat.
+- **Preview and design mode**: the Preview tab in the right panel lists the development servers running in the workspace and opens the app in a separate window through ADE (including Vite HMR). With "◆ Design mode" on the page, clicking an element adds its HTML and computed styles to the message box. No screenshot is attached: the in-house model is text-only.
+- **Merge into the main branch**: if enabled for the project (Administration → project settings), commits are added to the main branch without a PR; fast-forward when possible, otherwise a merge commit; on conflict nothing changes.
+- **Archive**: the workspace folder is deleted, the branch and history are kept; it can be restored from the "Archive" section. A workspace with uncommitted changes is not archived.
+- **Task board** (List / Board), today's usage per model in the status bar, token report per user/model in Administration → Usage.
 
-## Yönetici komutları
+## Administrator commands
 
 ```bash
-ade-server user-add --name ayse [--admin]       # API anahtarını bir kez yazdırır
-ade-server key-add --name ayse                  # ek anahtar
-ade-server key-revoke --name ayse               # tüm anahtarlarını iptal et
+ade-server user-add --name alice [--admin]      # prints the API key once
+ade-server key-add --name alice                 # additional key
+ade-server key-revoke --name alice              # revoke all of the user's keys
 ade-server project-add --name api --repo git@git.corp:team/api.git --branch main \
     --test-command "cargo test" [--allow-external-llm] [--approval-mode always|risky|never]
-ade-server models                               # etkin modeller
+ade-server models                               # enabled models
 ```
 
-## Testler
+## Tests
 
 ```bash
-cargo test                                      # motor, politika, checkpoint, sağlayıcı birim testleri
-cargo build -p ade-server && python3 scripts/e2e.py   # uçtan uca: auth, paralel worktree, onay, restart kurtarma, checkpoint, audit
-cargo test -p ade-desktop -- --include-ignored  # OS kasası (keyring) gidiş-dönüş testi dahil
+cargo test                                      # unit tests: engine, policy, checkpoints, providers
+cargo build -p ade-server && python3 scripts/e2e.py   # end to end: auth, parallel worktrees, approval, restart recovery, checkpoints, audit
+cargo test -p ade-desktop -- --include-ignored  # includes the OS keychain (keyring) round-trip test
 corepack pnpm typecheck
 ```
 
-## Dizin yapısı
+## Directory layout
 
 ```
-crates/ade-protocol   REST + WS tipleri (apps/desktop/src/api/protocol.ts ile eşlenik)
-crates/ade-llm        Anthropic / OpenAI-uyumlu (vLLM) / Mock sağlayıcılar
-crates/ade-agent      ajan motoru: durum makinesi, araçlar, HITL politika, git checkpoint, MCP istemcisi
-crates/ade-server     kontrol düzlemi: axum, SQLite, auth, worktree, AI gateway, PTY, audit, CLI
-apps/desktop          Tauri v2 (src-tauri: keyring + API proxy) + React/TS arayüz
-proto/runner.proto    Faz 2 orchestrator ↔ runner gRPC taslağı
+crates/ade-protocol   REST + WS types (mirrored in apps/desktop/src/api/protocol.ts)
+crates/ade-llm        Anthropic / OpenAI-compatible (vLLM) / Mock providers
+crates/ade-agent      agent engine: state machine, tools, HITL policy, git checkpoints, MCP client
+crates/ade-server     control plane: axum, SQLite, auth, worktrees, AI gateway, PTY, audit, CLI
+apps/desktop          Tauri v2 (src-tauri: keyring + API proxy) + React/TS interface
+proto/runner.proto    Phase 2 orchestrator ↔ runner gRPC draft
 ```
 
-## Bilinen sınırlamalar (MVP)
+## Known limitations (MVP)
 
-- Komutlar sunucu makinesinde, worktree dizininde çalışır (`LocalRuntime`): **güvenlik sınırı değildir**. Gerçek izolasyon Faz 2'de konteynerle gelir.
-- SSO yok; API anahtarı ile giriş. OIDC + PKCE akışı dokümanda hazır.
-- Yetkilendirme kaba: giriş yapan her kullanıcı tüm projeleri görür; proje rolleri Faz 3.
-- LLM yanıtları stream edilmiyor (adım adım olay akışı var, token akışı yok).
-- Tarayıcıda `pnpm --dir apps/desktop dev` ile açılan arayüz yalnızca UI geliştirme içindir (oturum token'ını sessionStorage'da tutar).
+- Commands run on the server machine, in the worktree folder (`LocalRuntime`): **this is not a security boundary**. Real isolation comes with containers in Phase 2.
+- No SSO; sign-in uses an API key. The OIDC + PKCE flow is described in the documentation.
+- Authorization is coarse: every signed-in user sees all projects; project roles come in Phase 3.
+- LLM responses are not streamed (there is a step-by-step event stream, but no token stream).
+- The interface opened in the browser with `pnpm --dir apps/desktop dev` is for UI development only (it keeps the session token in sessionStorage).
 
-## Kümeye kurulum
+## Cluster installation
 
-k3s + H200 kümesine kurulum, kurum içi model (vLLM) ve bağlanma adımları: [docs/DEPLOY-K3S.md](docs/DEPLOY-K3S.md).
+Installing on the k3s + H200 cluster, the in-house model (vLLM) and connecting: [docs/DEPLOY-K3S.md](docs/DEPLOY-K3S.md).

@@ -48,27 +48,27 @@ function buildTurns(events: RunEvent[]): Turn[] {
 }
 
 const TOOL_META: Record<string, { icon: IconName; verb: string }> = {
-  list_dir: { icon: "folder", verb: "Listeledi" },
-  read_file: { icon: "file", verb: "Okudu" },
-  search_code: { icon: "search", verb: "Aradı" },
-  write_file: { icon: "edit", verb: "Yazdı" },
-  edit_file: { icon: "edit", verb: "Düzenledi" },
-  run_command: { icon: "terminal", verb: "Çalıştırdı" },
-  run_tests: { icon: "play", verb: "Testleri çalıştırdı" },
+  list_dir: { icon: "folder", verb: "Listed" },
+  read_file: { icon: "file", verb: "Read" },
+  search_code: { icon: "search", verb: "Searched" },
+  write_file: { icon: "edit", verb: "Wrote" },
+  edit_file: { icon: "edit", verb: "Edited" },
+  run_command: { icon: "terminal", verb: "Ran" },
+  run_tests: { icon: "play", verb: "Ran tests" },
 };
 
 /** CLI agents name their tools differently (Claude Code, Codex, Cursor, OpenCode, Gemini). */
 function cliMeta(name: string): { icon: IconName; verb: string } | undefined {
   const n = name.toLowerCase().replace(/[^a-z]/g, "");
-  if (["read", "readfile", "view", "cat"].includes(n)) return { icon: "file", verb: "Okudu" };
-  if (["write", "writefile", "create", "createfile"].includes(n)) return { icon: "edit", verb: "Yazdı" };
-  if (["edit", "multiedit", "editfile", "replace", "patch", "applypatch", "strreplace", "notebookedit"].includes(n)) return { icon: "edit", verb: "Düzenledi" };
-  if (["bash", "shell", "runshellcommand", "command", "exec", "runterminalcmd"].includes(n)) return { icon: "terminal", verb: "Çalıştırdı" };
-  if (["grep", "glob", "search", "find", "codebasesearch", "searchfilecontent", "ripgrep"].includes(n)) return { icon: "search", verb: "Aradı" };
-  if (["ls", "list", "listdir", "listdirectory"].includes(n)) return { icon: "folder", verb: "Listeledi" };
-  if (["todowrite", "todoread", "todo", "updatetodos"].includes(n)) return { icon: "tasks", verb: "Plan güncelledi" };
-  if (["webfetch", "websearch", "fetch", "googlewebsearch"].includes(n)) return { icon: "globe", verb: "Web'e baktı" };
-  if (["task", "agent"].includes(n)) return { icon: "bot", verb: "Alt ajan çalıştırdı" };
+  if (["read", "readfile", "view", "cat"].includes(n)) return { icon: "file", verb: "Read" };
+  if (["write", "writefile", "create", "createfile"].includes(n)) return { icon: "edit", verb: "Wrote" };
+  if (["edit", "multiedit", "editfile", "replace", "patch", "applypatch", "strreplace", "notebookedit"].includes(n)) return { icon: "edit", verb: "Edited" };
+  if (["bash", "shell", "runshellcommand", "command", "exec", "runterminalcmd"].includes(n)) return { icon: "terminal", verb: "Ran" };
+  if (["grep", "glob", "search", "find", "codebasesearch", "searchfilecontent", "ripgrep"].includes(n)) return { icon: "search", verb: "Searched" };
+  if (["ls", "list", "listdir", "listdirectory"].includes(n)) return { icon: "folder", verb: "Listed" };
+  if (["todowrite", "todoread", "todo", "updatetodos"].includes(n)) return { icon: "tasks", verb: "Updated plan" };
+  if (["webfetch", "websearch", "fetch", "googlewebsearch"].includes(n)) return { icon: "globe", verb: "Browsed the web" };
+  if (["task", "agent"].includes(n)) return { icon: "bot", verb: "Ran subagent" };
   return undefined;
 }
 
@@ -139,19 +139,19 @@ export default function ChatView({ runId, embedded }: { runId: string; embedded?
             {meta?.project_name} · {ws?.name ?? meta?.workspace_name} · <span className="mono">{ws?.branch}</span>
           </div>
         </div>
-        <span className="muted tiny tok-label" title="Bu görevde kullanılan token">{fmtTokens(tokens[0])} giriş · {fmtTokens(tokens[1])} çıkış</span>
+        <span className="muted tiny tok-label" title="Tokens used in this task">{fmtTokens(tokens[0])} in · {fmtTokens(tokens[1])} out</span>
         {ws && (
-          <button className="btn ghost sm" title="Bu workspace'in değişikliklerini incele" onClick={() => s.open({ kind: "diff", workspaceId: ws.id })}>
-            <Icon name="diff" size={13} /> Farklar
+          <button className="btn ghost sm" title="Review this workspace's changes" onClick={() => s.open({ kind: "diff", workspaceId: ws.id })}>
+            <Icon name="diff" size={13} /> Changes
           </button>
         )}
         {ws && !ws.archived && (
-          <button className={`btn ghost sm ${split ? "on" : ""}`} title="Sohbetin yanında terminali aç/kapat" onClick={() => setSplit(!split)}>
+          <button className={`btn ghost sm ${split ? "on" : ""}`} title="Show/hide the terminal next to the chat" onClick={() => setSplit(!split)}>
             <Icon name="terminal" size={13} /> Terminal
           </button>
         )}
         {status && <span className={`pill st-${status}`}><StatusDot status={status} size={8} /> {STATUS_TR[status]}</span>}
-        <span className={`live ${live ? "on" : ""}`} title={live ? "Canlı" : "Yeniden bağlanıyor — ajan sunucuda çalışmaya devam ediyor"} />
+        <span className={`live ${live ? "on" : ""}`} title={live ? "Live" : "Reconnecting — the agent keeps working on the server"} />
       </header>}
 
       <div className="chat-scroll" ref={scroller} onScroll={(e) => {
@@ -167,7 +167,7 @@ export default function ChatView({ runId, embedded }: { runId: string; embedded?
             />
           ))}
           {!done && status && status !== "awaiting_approval" && (
-            <div className="working"><span className="spin" /> {status === "executing" ? "Araç çalışıyor…" : "Düşünüyor…"}</div>
+            <div className="working"><span className="spin" /> {status === "executing" ? "Running a tool…" : "Thinking…"}</div>
           )}
           {err && <div className="err">{err}</div>}
         </div>
@@ -179,7 +179,7 @@ export default function ChatView({ runId, embedded }: { runId: string; embedded?
         model={run?.model}
         workspaceId={meta?.workspace_id}
         approvalMode={run?.model.startsWith("cli:") ? undefined : project?.approval_mode}
-        placeholder={done ? "Devam talimatı verin… (Enter ile gönder)" : "Ajan çalışıyor — bitince devam talimatı verebilirsiniz"}
+        placeholder={done ? "Give a follow-up instruction… (Enter to send)" : "The agent is working — you can follow up when it finishes"}
         onSend={(text) => act(async () => { await api.followUp(runId, text); setRun((r) => (r ? { ...r, status: "queued" } : r)); s.refresh(); })}
         onStop={() => act(() => api.cancel(runId))}
       />
@@ -211,7 +211,7 @@ function TurnView({ turn, finished, runActive, onDecide, onRestore, canRestore }
       {turn.user && <div className="bubble-user">{turn.user.text}</div>}
       {collapsible && (
         <button className="worked" onClick={() => setOpen(!open)}>
-          {steps > 0 ? `${secs(turn.start, turn.end)} sn çalıştı · ${steps} adım` : "Ayrıntılar"}
+          {steps > 0 ? `Worked for ${secs(turn.start, turn.end)}s · ${steps} step${steps === 1 ? "" : "s"}` : "Details"}
           <Icon name={open ? "chevronDown" : "chevronRight"} size={13} />
         </button>
       )}
@@ -221,7 +221,7 @@ function TurnView({ turn, finished, runActive, onDecide, onRestore, canRestore }
         </div>
       )}
       {lastText && <div className="answer">{lastText.ev.text}</div>}
-      {end && <div className={`end-line st-${end.ev.status}`}>{end.ev.status === "completed" ? "✓ Görev tamamlandı" : end.ev.status === "cancelled" ? "Görev durduruldu" : "Görev hatayla bitti"}</div>}
+      {end && <div className={`end-line st-${end.ev.status}`}>{end.ev.status === "completed" ? "✓ Task completed" : end.ev.status === "cancelled" ? "Task stopped" : "Task failed"}</div>}
     </div>
   );
 }
@@ -239,9 +239,9 @@ function ItemView({ it, onDecide, onRestore, canRestore, runActive }: {
     case "checkpoint":
       return (
         <div className="cp-line">
-          <Icon name="history" size={13} /> Kayıt noktası · adım {it.ev.step}
+          <Icon name="history" size={13} /> Checkpoint · step {it.ev.step}
           <span className="mono muted">{it.ev.commit.slice(0, 7)}</span>
-          {canRestore && <button className="link" onClick={() => onRestore(it.ev.checkpoint_id)}>Bu noktaya geri dön</button>}
+          {canRestore && <button className="link" onClick={() => onRestore(it.ev.checkpoint_id)}>Go back to this point</button>}
         </div>
       );
     case "end":
@@ -257,8 +257,8 @@ function ItemView({ it, onDecide, onRestore, canRestore, runActive }: {
             <span className="verb">{l.verb}</span>
             <span className="mono target ellipsis">{l.target}</span>
             {l.delta && <span className="delta"><span className="add">+{l.delta[0]}</span>{l.delta[1] > 0 && <span className="del"> −{l.delta[1]}</span>}</span>}
-            {it.decision && <span className={`mini ${it.decision.approved ? "ok" : "no"}`}>{it.decision.approved ? "onaylandı" : "reddedildi"}</span>}
-            {it.result?.is_error && <span className="mini no">hata</span>}
+            {it.decision && <span className={`mini ${it.decision.approved ? "ok" : "no"}`}>{it.decision.approved ? "approved" : "rejected"}</span>}
+            {it.result?.is_error && <span className="mini no">error</span>}
           </button>
           {open && (
             <div className="tool-detail">
@@ -276,28 +276,28 @@ function ItemView({ it, onDecide, onRestore, canRestore, runActive }: {
 function ApprovalCard({ ev, onDecide }: { ev: Ev<"approval_requested">; onDecide: (id: string, ok: boolean, note?: string) => void }) {
   const [note, setNote] = useState("");
   const o = (ev.input ?? {}) as Record<string, unknown>;
-  const what = ev.name === "run_command" ? "Ajan şu komutu çalıştırmak istiyor"
-    : ev.name.startsWith("mcp__") ? "Ajan harici bir araç kullanmak istiyor"
-    : "Ajan bir dosyayı değiştirmek istiyor";
+  const what = ev.name === "run_command" ? "The agent wants to run this command"
+    : ev.name.startsWith("mcp__") ? "The agent wants to use an external tool"
+    : "The agent wants to change a file";
   const body = typeof o.command === "string" ? o.command : JSON.stringify(ev.input, null, 2);
   return (
     <div className="approval-card">
       <div className="ap-head"><Icon name="shield" size={15} /> <strong>{what}</strong></div>
       <pre className="ap-code">{body}</pre>
-      <div className="muted tiny">Neden onay isteniyor: {ev.reason}</div>
+      <div className="muted tiny">Why approval is needed: {ev.reason}</div>
       <div className="ap-actions">
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Not ekle (reddederseniz ajana iletilir)" />
-        <button className="btn ghost danger" onClick={() => onDecide(ev.approval_id, false, note)}>Reddet</button>
-        <button className="btn primary" onClick={() => onDecide(ev.approval_id, true, note)}><Icon name="check" size={14} /> Onayla</button>
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note (sent to the agent if you reject)" />
+        <button className="btn ghost danger" onClick={() => onDecide(ev.approval_id, false, note)}>Reject</button>
+        <button className="btn primary" onClick={() => onDecide(ev.approval_id, true, note)}><Icon name="check" size={14} /> Approve</button>
       </div>
     </div>
   );
 }
 
 const MODE_TR: Record<ApprovalMode, string> = {
-  always: "Her değişiklik onaylı",
-  risky: "Riskli işlemler onaylı",
-  never: "Onaysız (tam yetki)",
+  always: "Approve every change",
+  risky: "Approve risky actions",
+  never: "No approval (full access)",
 };
 
 // Design-mode picks waiting to be sent, per workspace (survive tab switches).
@@ -307,9 +307,9 @@ const seenPick: Record<string, number> = {};
 function pickContext(p: DesignPick) {
   const styles = Object.entries(p.styles).map(([k, v]) => `  ${k}: ${v};`).join("\n");
   return [
-    `Tasarım modunda seçilen öğe — sayfa \`${p.page_url}\`, seçici \`${p.selector}\` (${Math.round(p.rect[2])}×${Math.round(p.rect[3])} px):`,
+    `Element picked in design mode — page \`${p.page_url}\`, selector \`${p.selector}\` (${Math.round(p.rect[2])}×${Math.round(p.rect[3])} px):`,
     "```html", p.html, "```",
-    styles && `Hesaplanan stiller:\n\`\`\`css\n${styles}\n\`\`\``,
+    styles && `Computed styles:\n\`\`\`css\n${styles}\n\`\`\``,
   ].filter(Boolean).join("\n");
 }
 
@@ -380,7 +380,7 @@ export function Composer({ disabled, running, model, models, onModel, approvalMo
     if ((!text.trim() && picks.length === 0) || disabled) return;
     const mentioned = Array.from(new Set(Array.from(text.matchAll(/(?:^|\s)@([\w./-]+)/g)).map((m) => m[1])))
       .filter((f) => !files || files.includes(f));
-    const ctx = mentioned.length ? `\n\nİlgili dosyalar (önce bunları oku): ${mentioned.join(", ")}` : "";
+    const ctx = mentioned.length ? `\n\nRelated files (read these first): ${mentioned.join(", ")}` : "";
     const design = picks.length ? `\n\n${picks.map(pickContext).join("\n\n")}` : "";
     onSend((text.trim() + ctx + design).trim());
     if (workspaceId) pendingPicks[workspaceId] = [];
@@ -408,7 +408,7 @@ export function Composer({ disabled, running, model, models, onModel, approvalMo
                 <Icon name="sparkle" size={11} />
                 <span className="mono ellipsis">{p.selector.split(" > ").pop()}</span>
                 {p.text && <span className="muted ellipsis">“{p.text.slice(0, 24)}”</span>}
-                <button className="ibtn" title="Kaldır" onClick={() => dropPick(p.id)}><Icon name="x" size={10} /></button>
+                <button className="ibtn" title="Remove" onClick={() => dropPick(p.id)}><Icon name="x" size={10} /></button>
               </span>
             ))}
           </div>
@@ -436,28 +436,28 @@ export function Composer({ disabled, running, model, models, onModel, approvalMo
         />
         <div className="composer-bar">
           {approvalMode && (
-            <span className={`chip mode-${approvalMode}`} title="Proje onay politikası (Yönetim → Projeler)">
+            <span className={`chip mode-${approvalMode}`} title="Project approval policy (Administration → Projects)">
               <Icon name="shield" size={12} /> {MODE_TR[approvalMode]}
             </span>
           )}
           {workspaceId && (
-            <button className="chip chip-btn" title="Dosya ekle (@)" onClick={() => { const v = text + (text && !text.endsWith(" ") ? " @" : "@"); onChange(v, v.length); ta.current?.focus(); }}>
-              <Icon name="at" size={12} /> Dosya
+            <button className="chip chip-btn" title="Add file (@)" onClick={() => { const v = text + (text && !text.endsWith(" ") ? " @" : "@"); onChange(v, v.length); ta.current?.focus(); }}>
+              <Icon name="at" size={12} /> File
             </button>
           )}
           <span className="grow" />
           {extra}
           {models && onModel ? (
             <select className="model-select" value={model} onChange={(e) => onModel(e.target.value)}>
-              {models.map((m) => <option key={m.id} value={m.id}>{m.display_name}{m.external ? " · harici" : ""}</option>)}
+              {models.map((m) => <option key={m.id} value={m.id}>{m.display_name}{m.external ? " · external" : ""}</option>)}
             </select>
           ) : (
             model && <span className="chip"><Icon name={model.startsWith("cli:") ? "bot" : "cpu"} size={12} /> {modelLabel}</span>
           )}
           {running && onStop ? (
-            <button className="round stop" title="Ajanı durdur" onClick={onStop}><Icon name="stop" size={12} /></button>
+            <button className="round stop" title="Stop agent" onClick={onStop}><Icon name="stop" size={12} /></button>
           ) : (
-            <button className="round" title="Gönder (Enter)" disabled={(!text.trim() && picks.length === 0) || disabled} onClick={send}><Icon name="send" size={15} /></button>
+            <button className="round" title="Send (Enter)" disabled={(!text.trim() && picks.length === 0) || disabled} onClick={send}><Icon name="send" size={15} /></button>
           )}
         </div>
       </div>

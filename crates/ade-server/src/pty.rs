@@ -132,7 +132,7 @@ impl Session {
             if let Some(s) = weak.upgrade() {
                 s.alive.store(false, Ordering::SeqCst);
                 let g = s.out.lock().unwrap();
-                let _ = g.1.send(Arc::new(b"\r\n[islem sona erdi - yeniden baslatmak icin bir tusa basin]\r\n".to_vec()));
+                let _ = g.1.send(Arc::new(b"\r\n[process ended - press any key to restart]\r\n".to_vec()));
             }
         });
         Ok(s)
@@ -401,7 +401,7 @@ fn restorable(b: &[u8]) -> Vec<u8> {
         if last(b"\x1b[?1049h") > last(b"\x1b[?1049l") {
             out.extend_from_slice(b"\x1b[?1049l");
         }
-        out.extend_from_slice(b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[0m\r\n\x1b[2m--- onceki oturum, uygulama kapaninca sona erdi ---\x1b[0m\r\n");
+        out.extend_from_slice(b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[0m\r\n\x1b[2m--- previous session, ended when the app closed ---\x1b[0m\r\n");
     }
     out
 }

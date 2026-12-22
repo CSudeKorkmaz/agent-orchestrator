@@ -69,7 +69,7 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
   };
   const closeDoc = (d: string, force = false) => {
     if (!force && d.startsWith("file:") && isDirty(docPath(d))) {
-      setAsk({ text: `${docPath(d)} dosyasında kaydedilmemiş değişiklik var.`, yes: "Kaydetmeden kapat", run: () => { dropDraft(workspaceId, docPath(d)); closeDoc(d, true); } });
+      setAsk({ text: `${docPath(d)} has unsaved changes.`, yes: "Close without saving", run: () => { dropDraft(workspaceId, docPath(d)); closeDoc(d, true); } });
       return;
     }
     setLay((l) => {
@@ -111,7 +111,7 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
     for (const k of kinds) {
       try { await api.closeShell(workspaceId, k, force); } catch (e) {
         if (String(e).includes("program-running")) {
-          setAsk({ text: `${shellTitle(k)} içinde çalışan bir program var; kapatırsanız durur.`, yes: "Durdur ve kapat", run: () => closeShell(id, kinds, true) });
+          setAsk({ text: `A program is running in ${shellTitle(k)}; closing the terminal stops it.`, yes: "Stop and close", run: () => closeShell(id, kinds, true) });
         } else setErr(String(e));
         return;
       }
@@ -143,7 +143,7 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
     s.setPendingFile(null);
   }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!ws) return <div className="empty">Workspace bulunamadı.</div>;
+  if (!ws) return <div className="empty">Workspace not found.</div>;
   const project = s.projectById(ws.project_id);
   const runs = s.runs.filter((r) => r.workspace_id === ws.id);
   const status = workspaceStatus(runs);
@@ -162,14 +162,14 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
         <div className="grow">
           <div className="wsv-title ellipsis" title={bot?.identity}>{bot && <Icon name="bot" size={13} />} {ws.name}</div>
           <div className="muted tiny ellipsis">
-            {bot && !bot.project_id ? "bağımsız bot" : project?.name} · <Icon name="branch" size={10} /> <span className="mono">{ws.branch}</span>
+            {bot && !bot.project_id ? "standalone bot" : project?.name} · <Icon name="branch" size={10} /> <span className="mono">{ws.branch}</span>
             {status !== "none" && <> · {STATUS_TR[status]}</>}
           </div>
         </div>
         <div className="agent-bar">
-          <select className="model-select" value={prefs.agent} onChange={(e) => prefs.update({ agent: e.target.value })} title="Bu workspace'in ajanı">
+          <select className="model-select" value={prefs.agent} onChange={(e) => prefs.update({ agent: e.target.value })} title="This workspace's agent">
             {installed.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            {!installed.find((a) => a.id === prefs.agent) && <option value={prefs.agent}>{agentInfo?.name ?? prefs.agent} (kurulu değil)</option>}
+            {!installed.find((a) => a.id === prefs.agent) && <option value={prefs.agent}>{agentInfo?.name ?? prefs.agent} (not installed)</option>}
           </select>
           <div className="seg">
             {(["chat", "terminal"] as AgentMode[]).map((m) => (
@@ -178,45 +178,45 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
               </button>
             ))}
           </div>
-          <label className={`yolo-chip ${prefs.yolo ? "on" : ""}`} title="Ajan izin sormadan komut çalıştırır ve dosya değiştirir. Yeni başlattığınız turlar için geçerlidir.">
+          <label className={`yolo-chip ${prefs.yolo ? "on" : ""}`} title="The agent runs commands and changes files without asking. Applies to turns you start from now on.">
             <input type="checkbox" checked={prefs.yolo} onChange={(e) => prefs.update({ yolo: e.target.checked })} /> YOLO
           </label>
         </div>
         {s.local && <OpenInButton target={{ workspace_id: ws.id }} />}
-        <button className="btn ghost sm" title="Tam ekran fark görünümü (satırlara not bırakıp ajana gönderin)" onClick={() => s.open({ kind: "diff", workspaceId: ws.id })}>
-          <Icon name="diff" size={13} /> Farklar
+        <button className="btn ghost sm" title="Full-screen diff view (leave notes on lines and send them to the agent)" onClick={() => s.open({ kind: "diff", workspaceId: ws.id })}>
+          <Icon name="diff" size={13} /> Changes
         </button>
-        <button className={`ibtn ${s.rightPanel ? "on" : ""}`} title="Kenar çubuğunu aç/kapat (Explorer, Agents, Source Control, Checks)" onClick={() => s.setRightPanel(!s.rightPanel)}>
+        <button className={`ibtn ${s.rightPanel ? "on" : ""}`} title="Show/hide the sidebar (Explorer, Agents, Source Control, Checks)" onClick={() => s.setRightPanel(!s.rightPanel)}>
           <Icon name="panel" size={15} />
         </button>
       </header>
       <div className="wsv-body">
         <div className="wsv-main">
           <div className="wsv-tabs" role="tablist" ref={strip}>
-            <button role="tab" className={tab === "agent" ? "on" : ""} onClick={() => setTab("agent")} title="Ajan">
+            <button role="tab" className={tab === "agent" ? "on" : ""} onClick={() => setTab("agent")} title="Agent">
               <StatusDot status={agentStatus} size={7} />
               <AgentBadge agent={prefs.agent} title={agentInfo?.name} />
-              <span className="muted tiny">{prefs.mode === "terminal" ? "terminal" : "sohbet"}</span>
+              <span className="muted tiny">{prefs.mode === "terminal" ? "terminal" : "chat"}</span>
             </button>
             {shells.map((x) => {
               const k = `shell:${x.id}`;
               return (
-                <button key={k} role="tab" className={`file-tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)} title={`Kabuk: ${homeDir(ws.path)}`}
+                <button key={k} role="tab" className={`file-tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)} title={`Shell: ${homeDir(ws.path)}`}
                   onAuxClick={(e) => { if (e.button === 1) closeShell(x.id, x.panes); }}>
                   <Icon name="terminal" size={12} /> {shellTitle(x.id)}{x.panes.length > 1 && <span className="muted tiny">×{x.panes.length}</span>}
-                  <span className="tab-x" onClick={(e) => { e.stopPropagation(); closeShell(x.id, x.panes); }} title="Kapat"><Icon name="x" size={11} /></span>
+                  <span className="tab-x" onClick={(e) => { e.stopPropagation(); closeShell(x.id, x.panes); }} title="Close"><Icon name="x" size={11} /></span>
                 </button>
               );
             })}
-            <button className="tab-add" title="Yeni terminal" onClick={newShell}><Icon name="plus" size={13} /></button>
+            <button className="tab-add" title="New terminal" onClick={newShell}><Icon name="plus" size={13} /></button>
             {docs.map((d) => {
               const p = docPath(d), file = d.startsWith("file:"), commit = d.startsWith("commit:");
               return (
                 <button key={d} role="tab" className={`file-tab ${tab === d ? "on" : ""}`} onClick={() => setTab(d)} title={p}
                   onAuxClick={(e) => { if (e.button === 1) closeDoc(d); }}>
                   <Icon name={file ? "file" : commit ? "commit" : "diff"} size={12} /> <span className="ellipsis">{commit ? p.slice(0, 8) : p.split("/").pop()}</span>
-                  {file && isDirty(p) && <span className="dirty-dot" title="Kaydedilmemiş" />}
-                  <span className="tab-x" onClick={(e) => { e.stopPropagation(); closeDoc(d); }} title="Kapat"><Icon name="x" size={11} /></span>
+                  {file && isDirty(p) && <span className="dirty-dot" title="Unsaved" />}
+                  <span className="tab-x" onClick={(e) => { e.stopPropagation(); closeDoc(d); }} title="Close"><Icon name="x" size={11} /></span>
                 </button>
               );
             })}
@@ -225,7 +225,7 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
             <div className="ask-bar">
               <Icon name="alert" size={13} /> <span className="grow">{ask.text}</span>
               <button className="btn danger sm" onClick={() => { const r = ask.run; setAsk(null); r(); }}>{ask.yes}</button>
-              <button className="btn ghost sm" onClick={() => setAsk(null)}>Vazgeç</button>
+              <button className="btn ghost sm" onClick={() => setAsk(null)}>Cancel</button>
             </div>
           )}
           {err && <div className="err">{err}</div>}
@@ -240,8 +240,8 @@ export default function WorkspaceView({ workspaceId }: { workspaceId: string }) 
                 <div className="pane-head">
                   <Icon name="terminal" size={12} /> <span className="mono ellipsis" title={ws.path}>{homeDir(ws.path)}</span>
                   <span className="grow" />
-                  <button className="link tiny" onClick={() => split(x.id, "row")} title="Yan yana ikinci terminal">Sağa böl</button>
-                  <button className="link tiny" onClick={() => split(x.id, "col")} title="Alt alta ikinci terminal">Aşağı böl</button>
+                  <button className="link tiny" onClick={() => split(x.id, "row")} title="Second terminal side by side">Split right</button>
+                  <button className="link tiny" onClick={() => split(x.id, "col")} title="Second terminal below">Split down</button>
                 </div>
                 <div className={`shell-split ${x.dir}`}>
                   {x.panes.map((k) => (
@@ -301,17 +301,17 @@ function AgentTerminalPane({ ws, agent, yolo }: { ws: Workspace; agent: string; 
         <div className="pane-head"><Icon name="bot" size={12} /> {info?.name ?? agent} <span className="muted">· terminal</span></div>
         <div className="agent-start">
           {!info?.installed ? (
-            <div className="note-box"><Icon name="alert" size={14} /> {info?.name ?? agent} bu bilgisayarda kurulu değil. <code>{info?.install_hint}</code></div>
+            <div className="note-box"><Icon name="alert" size={14} /> {info?.name ?? agent} is not installed on this computer. <code>{info?.install_hint}</code></div>
           ) : (
             <>
-              <div className="agent-start-title">{info.name}'u bu workspace'te başlatın</div>
-              <div className="muted tiny">Ajan kendi terminal arayüzünde, <span className="mono">{homeDir(ws.path)}</span> klasöründe çalışır. {yolo ? "YOLO açık: izin sormaz." : "Komutlar için izin ister."}</div>
-              <textarea rows={3} value={prompt} placeholder="İlk talimat (isteğe bağlı). Örn: Testleri çalıştır, kırık olanları düzelt" onChange={(e) => setPrompt(e.target.value)}
+              <div className="agent-start-title">Start {info.name} in this workspace</div>
+              <div className="muted tiny">The agent runs in its own terminal interface in <span className="mono">{homeDir(ws.path)}</span>. {yolo ? "YOLO is on: it does not ask." : "It asks before running commands."}</div>
+              <textarea rows={3} value={prompt} placeholder="First instruction (optional). E.g. Run the tests and fix the broken ones" onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) start(false); }} />
               <div className="row">
-                <button className="btn primary" disabled={busy} onClick={() => start(false)}><Icon name="play" size={13} /> {busy ? "Başlatılıyor…" : canResume ? "Yeni oturum" : "Başlat"}</button>
-                {canResume && <button className="btn" disabled={busy} onClick={() => start(false, true)} title="Ajanın bu klasördeki son konuşmasına devam eder"><Icon name="history" size={13} /> Kaldığı yerden sürdür</button>}
-                {term && !term.alive && <span className="muted tiny">Önceki {runningName} oturumu sona erdi.</span>}
+                <button className="btn primary" disabled={busy} onClick={() => start(false)}><Icon name="play" size={13} /> {busy ? "Starting…" : canResume ? "New session" : "Start"}</button>
+                {canResume && <button className="btn" disabled={busy} onClick={() => start(false, true)} title="Continues the agent's last conversation in this folder"><Icon name="history" size={13} /> Resume where it left off</button>}
+                {term && !term.alive && <span className="muted tiny">The previous {runningName} session ended.</span>}
               </div>
             </>
           )}
@@ -328,12 +328,12 @@ function AgentTerminalPane({ ws, agent, yolo }: { ws: Workspace; agent: string; 
         <span className="muted ellipsis">· {STATUS_TR[term.status] ?? term.status}{term.yolo ? " · YOLO" : ""}</span>
         <span className="grow" />
         {(term.agent !== agent || term.yolo !== yolo) && (
-          <button className="link tiny" disabled={busy} onClick={() => start(true)} title="Seçili ajanla / ayarla yeniden başlat">
-            {info?.name ?? agent}{yolo ? " (YOLO)" : ""} ile başlat
+          <button className="link tiny" disabled={busy} onClick={() => start(true)} title="Restart with the selected agent / setting">
+            Start with {info?.name ?? agent}{yolo ? " (YOLO)" : ""}
           </button>
         )}
-        <button className="link tiny" disabled={busy} onClick={() => start(true)} title="Ajanı kapatıp yeniden başlat"><Icon name="refresh" size={12} /></button>
-        <button className="link tiny" onClick={async () => { await api.stopAgentTerminal(ws.id); s.refresh(); }} title="Ajanı kapat"><Icon name="stop" size={12} /></button>
+        <button className="link tiny" disabled={busy} onClick={() => start(true)} title="Close the agent and restart"><Icon name="refresh" size={12} /></button>
+        <button className="link tiny" onClick={async () => { await api.stopAgentTerminal(ws.id); s.refresh(); }} title="Close agent"><Icon name="stop" size={12} /></button>
       </div>
       <TerminalView key={term.run_id} workspaceId={ws.id} kind="agent" bare onExit={() => s.refresh()} />
       {err && <div className="err">{err}</div>}
@@ -365,7 +365,7 @@ function AgentChatPane({ ws, agent, yolo, onTerminal }: { ws: Workspace; agent: 
           {chats.map((r) => <option key={r.id} value={r.id}>{r.prompt.split("\n")[0].slice(0, 40)}</option>)}
         </select>
       )}
-      {run && <button className="link tiny" onClick={() => { setCurrent(null); setFresh(true); }}><Icon name="plus" size={11} /> Yeni sohbet</button>}
+      {run && <button className="link tiny" onClick={() => { setCurrent(null); setFresh(true); }}><Icon name="plus" size={11} /> New chat</button>}
     </div>
   );
 
@@ -373,14 +373,14 @@ function AgentChatPane({ ws, agent, yolo, onTerminal }: { ws: Workspace; agent: 
     return <>{head}<ChatView key={run.id} runId={run.id} embedded /></>;
   }
   if (!info?.installed) {
-    return <>{head}<div className="agent-start"><div className="note-box"><Icon name="alert" size={14} /> {info?.name ?? agent} bu bilgisayarda kurulu değil. <code>{info?.install_hint}</code></div></div></>;
+    return <>{head}<div className="agent-start"><div className="note-box"><Icon name="alert" size={14} /> {info?.name ?? agent} is not installed on this computer. <code>{info?.install_hint}</code></div></div></>;
   }
   if (!info.chat) {
     return (
       <>{head}
         <div className="agent-start">
-          <div className="note-box"><Icon name="alert" size={14} /> {info.name} yapılandırılmış çıktı vermediği için yalnızca terminal modunda çalışır.</div>
-          <button className="btn primary" onClick={onTerminal}><Icon name="terminal" size={13} /> Terminal moduna geç</button>
+          <div className="note-box"><Icon name="alert" size={14} /> {info.name} works only in terminal mode because it has no structured output.</div>
+          <button className="btn primary" onClick={onTerminal}><Icon name="terminal" size={13} /> Switch to terminal mode</button>
         </div>
       </>
     );
@@ -389,16 +389,16 @@ function AgentChatPane({ ws, agent, yolo, onTerminal }: { ws: Workspace; agent: 
     <>
       {head}
       <div className="agent-start grow-col">
-        <div className="agent-start-title">{bot ? `${bot.name} ile ne yapmak istersiniz?` : `${info.name} ile ne yapmak istersiniz?`}</div>
+        <div className="agent-start-title">{bot ? `What would you like to do with ${bot.name}?` : `What would you like to do with ${info.name}?`}</div>
         {bot?.identity && <div className="muted tiny">{bot.identity}</div>}
-        <div className="muted tiny">Ajan <span className="mono">{homeDir(ws.path)}</span> klasöründe çalışır; her turdan önce ve sonra geri alma noktası alınır. {yolo ? "YOLO açık: izin sormaz." : "İzin isteyen komutlar reddedilir; dosya düzenlemeleri serbest. Tam onay akışı için terminal modunu kullanın."}</div>
+        <div className="muted tiny">The agent works in <span className="mono">{homeDir(ws.path)}</span>; a restore point is taken before and after every turn. {yolo ? "YOLO is on: it does not ask." : "Commands that need permission are rejected; file edits are allowed. Use terminal mode for the full approval flow."}</div>
         {err && <div className="err">{err}</div>}
       </div>
       <Composer
         autoFocus
         workspaceId={ws.id}
         model={`cli:${agent}`}
-        placeholder={`${info.name}'a talimat verin… (Enter ile gönder, @ ile dosya)`}
+        placeholder={`Give ${info.name} an instruction… (Enter to send, @ for files)`}
         onSend={async (text) => {
           setErr(null);
           try {

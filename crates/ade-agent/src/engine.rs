@@ -310,7 +310,7 @@ mod tests {
             cfg: EngineConfig { max_steps: 20, max_tokens: 1000, approval_mode: ApprovalMode::Risky, project_name: "t".into() },
         };
         let u = Uuid::new_v4();
-        let st = RunState::new(Uuid::new_v4(), u, u, u, "mock".into(), "test görevi".into());
+        let st = RunState::new(Uuid::new_v4(), u, u, u, "mock".into(), "test task".into());
         let st = engine.drive(st, CancellationToken::new()).await;
         let ev = store.events.lock().unwrap().clone();
         (st, ev, d)
@@ -323,7 +323,7 @@ mod tests {
         assert!(ev.iter().any(|e| matches!(e, EventKind::ApprovalRequested { name, .. } if name == "run_command")));
         assert!(ev.iter().any(|e| matches!(e, EventKind::Checkpoint { .. })));
         let notes = std::fs::read_to_string(d.path().join("ADE_NOTES.md")).unwrap();
-        assert!(notes.contains("test görevi") && notes.contains("ajan buradaydı"));
+        assert!(notes.contains("test task") && notes.contains("agent was here"));
     }
 
     #[tokio::test]
@@ -332,6 +332,6 @@ mod tests {
         assert_eq!(st.status, RunStatus::Completed);
         assert!(ev.iter().any(|e| matches!(e, EventKind::ToolResult { output, is_error: true, .. } if output.contains("rejected"))));
         let notes = std::fs::read_to_string(d.path().join("ADE_NOTES.md")).unwrap();
-        assert!(!notes.contains("ajan buradaydı"));
+        assert!(!notes.contains("agent was here"));
     }
 }

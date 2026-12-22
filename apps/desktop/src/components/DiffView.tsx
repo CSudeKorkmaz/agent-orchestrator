@@ -38,13 +38,13 @@ export function parseDiff(diff: string): FileDiff[] {
 /** One revision prompt from all unsent review notes, anchored to file and line. */
 export function notesPrompt(notes: ReviewNote[]): string {
   const parts = notes.map((n, i) => {
-    const where = n.line === n.endLine ? `satır ${n.line}` : `satır ${n.line}–${n.endLine}`;
-    const side = n.side === "old" ? " (silinen satır)" : "";
+    const where = n.line === n.endLine ? `line ${n.line}` : `lines ${n.line}–${n.endLine}`;
+    const side = n.side === "old" ? " (deleted line)" : "";
     const quote = n.quote.split("\n").slice(0, 6).map((l) => `   > ${l}`).join("\n");
-    return `${i + 1}. \`${n.file}\` ${where}${side}\n${quote}\n   Not: ${n.text}`;
+    return `${i + 1}. \`${n.file}\` ${where}${side}\n${quote}\n   Note: ${n.text}`;
   });
-  return `Kod incelemesinden ${notes.length} not var. Her notu ilgili dosya ve satırda uygula; ` +
-    `bitince testler varsa çalıştır ve neyi nasıl değiştirdiğini kısaca özetle.\n\n${parts.join("\n\n")}`;
+  return `There ${notes.length === 1 ? "is 1 note" : `are ${notes.length} notes`} from the code review. Apply each note at the given file and line; ` +
+    `when done, run the tests if there are any and briefly summarize what you changed and how.\n\n${parts.join("\n\n")}`;
 }
 
 // ───────────────────────────── view ─────────────────────────────
@@ -101,7 +101,7 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
     return () => window.removeEventListener("keydown", h);
   }, [jump]);
 
-  if (!ws) return <div className="empty">Workspace bulunamadı.</div>;
+  if (!ws) return <div className="empty">Workspace not found.</div>;
 
   const startNote = (f: FileDiff, row: Row, shift: boolean) => {
     const side = row.t === "del" ? "old" : "new";
@@ -155,36 +155,36 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
     <div className="diffview">
       <div className="dv-toolbar">
         <div className="seg">
-          <button className={scope === "branch" ? "on" : ""} onClick={() => setScope("branch")} title={`${ws.branch} branch'inin ${ws.base_branch}'den ayrıldığı noktadan bu yana her şey`}>
-            Tüm branch
+          <button className={scope === "branch" ? "on" : ""} onClick={() => setScope("branch")} title={`Everything since ${ws.branch} branched off ${ws.base_branch}`}>
+            Whole branch
           </button>
-          <button className={scope === "uncommitted" ? "on" : ""} onClick={() => setScope("uncommitted")}>Commit edilmemiş</button>
+          <button className={scope === "uncommitted" ? "on" : ""} onClick={() => setScope("uncommitted")}>Uncommitted</button>
         </div>
         <span className="mono tiny muted"><Icon name="branch" size={11} /> {ws.branch} → {ws.base_branch}</span>
-        {aiCount > 0 && <span className="chip ai-chip" title="Ajanın yazdığı ve sonradan elle değiştirilmemiş satırlar"><span className="ai-swatch" /> {aiCount} satır ajandan</span>}
+        {aiCount > 0 && <span className="chip ai-chip" title="Lines written by the agent and not edited by hand since"><span className="ai-swatch" /> {aiCount} lines by the agent</span>}
         <span className="grow" />
         <SplitToggle />
-        <button className="ibtn" title="Önceki değişiklik (Shift+F7)" onClick={() => jump(-1)}><Icon name="chevronUp" size={15} /></button>
-        <button className="ibtn" title="Sonraki değişiklik (F7)" onClick={() => jump(1)}><Icon name="chevronDown" size={15} /></button>
-        <button className="ibtn" title="Yenile" onClick={load}><Icon name="refresh" size={14} /></button>
+        <button className="ibtn" title="Previous change (Shift+F7)" onClick={() => jump(-1)}><Icon name="chevronUp" size={15} /></button>
+        <button className="ibtn" title="Next change (F7)" onClick={() => jump(1)}><Icon name="chevronDown" size={15} /></button>
+        <button className="ibtn" title="Refresh" onClick={load}><Icon name="refresh" size={14} /></button>
         <div className="send-wrap">
           <button className="btn primary sm" disabled={unsent.length === 0} onClick={() => setSendOpen(!sendOpen)}
-            title={unsent.length === 0 ? "Satırların yanındaki + ile not bırakın" : "Notları tek bir revizyon talimatı olarak ajana gönder"}>
-            <Icon name="send" size={13} /> Ajana gönder{unsent.length > 0 ? ` (${unsent.length})` : ""}
+            title={unsent.length === 0 ? "Leave notes with the + next to the lines" : "Send the notes to the agent as a single revision request"}>
+            <Icon name="send" size={13} /> Send to agent{unsent.length > 0 ? ` (${unsent.length})` : ""}
           </button>
           {sendOpen && (
             <div className="menu" onMouseLeave={() => setSendOpen(false)}>
-              <div className="menu-title">Notları gönder</div>
+              <div className="menu-title">Send notes</div>
               {lastRun && (
                 <button className="menu-item" disabled={lastRunActive} onClick={() => send("follow")}>
                   <Icon name="comment" size={13} />
-                  <div><div>Son görevin devamı olarak</div><div className="muted tiny">{lastRunActive ? "Ajan hâlâ çalışıyor" : "Aynı sohbet, aynı bağlam"}</div></div>
+                  <div><div>As a follow-up to the last task</div><div className="muted tiny">{lastRunActive ? "The agent is still working" : "Same chat, same context"}</div></div>
                 </button>
               )}
               {models.map((m) => (
                 <button key={m.id} className="menu-item" disabled={lastRunActive} onClick={() => send("new", m.id)}>
                   <Icon name="plus" size={13} />
-                  <div><div>Yeni görev · {m.display_name}</div><div className="muted tiny">{m.external ? "Harici model" : "Kurum içi model"}</div></div>
+                  <div><div>New task · {m.display_name}</div><div className="muted tiny">{m.external ? "External model" : "In-house model"}</div></div>
                 </button>
               ))}
             </div>
@@ -197,7 +197,7 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
       <div className="dv-main">
         <nav className="dv-files">
           <button className={`dv-file ${only === null ? "on" : ""}`} onClick={() => setOnly(null)}>
-            <Icon name="list" size={13} /> <span className="grow">Tüm dosyalar</span> <span className="muted tiny">{stats.length}</span>
+            <Icon name="list" size={13} /> <span className="grow">All files</span> <span className="muted tiny">{stats.length}</span>
           </button>
           {stats.map((f) => {
             const c = open.filter((n) => n.file === f.path).length;
@@ -210,15 +210,15 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
               </button>
             );
           })}
-          {open.length > 0 && <div className="dv-hint muted tiny">Shift+tık ile birden fazla satırı seçip not bırakabilirsiniz.</div>}
+          {open.length > 0 && <div className="dv-hint muted tiny">Shift+click to select several lines and leave a note.</div>}
           {notes.some((n) => n.resolved) && (
-            <label className="check tiny dv-hint"><input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} /> Çözülen notları göster</label>
+            <label className="check tiny dv-hint"><input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} /> Show resolved notes</label>
           )}
         </nav>
 
         <div className="dv-body" ref={body}>
           {d && files.length === 0 && (
-            <div className="empty">{scope === "branch" ? `Bu branch'te ${ws.base_branch}'e göre değişiklik yok.` : "Commit edilmemiş değişiklik yok."}</div>
+            <div className="empty">{scope === "branch" ? `No changes on this branch compared to ${ws.base_branch}.` : "No uncommitted changes."}</div>
           )}
           {!d && !err && <div className="empty"><span className="spin" /></div>}
           {shown.map((f) => {
@@ -233,7 +233,7 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
                   <span className="grow" />
                   {st && <span className="tiny"><span className="add">+{st.additions}</span> <span className="del">−{st.deletions}</span></span>}
                 </header>
-                {f.binary ? <div className="muted pad tiny">İkili dosya — içerik gösterilmiyor.</div> : (
+                {f.binary ? <div className="muted pad tiny">Binary file — content not shown.</div> : (
                   <table className={`dv-table ${split ? "split" : ""}`}>
                     {split && <colgroup><col width={44} /><col width={22} /><col /><col width={44} /><col width={22} /><col /></colgroup>}
                     <tbody>
@@ -252,8 +252,8 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
                         const isDraftEnd = draft && draft.file === f.path && spots.some((p) => draft.side === p.side && draft.endLine === p.n);
                         const gut = (row: Row | null, notable: boolean, c = "") => (
                           <td className={`gut ${c}`}>
-                            {row?.t === "add" && ai.has(row.new!) && <span className="ai-mark" title="Ajan yazdı" />}
-                            {row && notable && <button className="add-note" title="Not ekle (Shift+tık: aralık)" onClick={(e) => startNote(f, row, e.shiftKey)}><Icon name="plus" size={11} /></button>}
+                            {row?.t === "add" && ai.has(row.new!) && <span className="ai-mark" title="Written by the agent" />}
+                            {row && notable && <button className="add-note" title="Add note (Shift+click: range)" onClick={(e) => startNote(f, row, e.shiftKey)}><Icon name="plus" size={11} /></button>}
                           </td>
                         );
                         const cls = (row: Row | null) => `${!row ? "void" : row.t === "ctx" ? "" : row.t} ${marked(row) ? "mk" : ""}`;
@@ -285,17 +285,17 @@ export default function DiffView({ workspaceId }: { workspaceId: string }) {
                               <tr className="dv-note-row"><td colSpan={cols}>
                                 <div className="note-editor">
                                   <div className="muted tiny">
-                                    {draft!.line === draft!.endLine ? `Satır ${draft!.line}` : `Satır ${draft!.line}–${draft!.endLine}`}{draft!.side === "old" ? " (silinen)" : ""}
+                                    {draft!.line === draft!.endLine ? `Line ${draft!.line}` : `Lines ${draft!.line}–${draft!.endLine}`}{draft!.side === "old" ? " (deleted)" : ""}
                                   </div>
-                                  <textarea autoFocus rows={3} value={draft!.text} placeholder="Ajana ne düzeltmesini söylemek istiyorsunuz? (Enter kaydeder, Shift+Enter yeni satır, Esc vazgeçer)"
+                                  <textarea autoFocus rows={3} value={draft!.text} placeholder="What should the agent fix? (Enter saves, Shift+Enter new line, Esc cancels)"
                                     onChange={(e) => setDraft({ ...draft!, text: e.target.value })}
                                     onKeyDown={(e) => {
                                       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveDraft(); }
                                       if (e.key === "Escape") setDraft(null);
                                     }} />
                                   <div className="row">
-                                    <button className="btn primary sm" disabled={!draft!.text.trim()} onClick={saveDraft}>Notu kaydet</button>
-                                    <button className="btn ghost sm" onClick={() => setDraft(null)}>Vazgeç</button>
+                                    <button className="btn primary sm" disabled={!draft!.text.trim()} onClick={saveDraft}>Save note</button>
+                                    <button className="btn ghost sm" onClick={() => setDraft(null)}>Cancel</button>
                                   </div>
                                 </div>
                               </td></tr>
@@ -322,14 +322,14 @@ function NoteCard({ note, onEdit, onResolve, onDelete }: { note: ReviewNote; onE
       <div className="grow">
         <div className="note-text">{note.text}</div>
         <div className="muted tiny">
-          {note.line === note.endLine ? `Satır ${note.line}` : `Satır ${note.line}–${note.endLine}`}
-          {note.sentAt && !note.resolved && " · ajana gönderildi — düzeltmeyi kontrol edip çözüldü olarak işaretleyin"}
-          {note.resolved && " · çözüldü"}
+          {note.line === note.endLine ? `Line ${note.line}` : `Lines ${note.line}–${note.endLine}`}
+          {note.sentAt && !note.resolved && " · sent to the agent — check the fix and mark it as resolved"}
+          {note.resolved && " · resolved"}
         </div>
       </div>
-      <button className="link" onClick={onResolve}>{note.resolved ? "Yeniden aç" : "Çözüldü"}</button>
-      {!note.resolved && <button className="link" onClick={onEdit}>Düzenle</button>}
-      <button className="ibtn" title="Sil" onClick={onDelete}><Icon name="trash" size={12} /></button>
+      <button className="link" onClick={onResolve}>{note.resolved ? "Reopen" : "Resolved"}</button>
+      {!note.resolved && <button className="link" onClick={onEdit}>Edit</button>}
+      <button className="ibtn" title="Delete" onClick={onDelete}><Icon name="trash" size={12} /></button>
     </div>
   );
 }

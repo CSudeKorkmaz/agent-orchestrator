@@ -15,8 +15,8 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const cmds = useMemo<Cmd[]>(() => {
     const out: Cmd[] = [
-      { icon: "plus", label: "Yeni görev…", hint: "Ctrl N · issue'dan da başlatılabilir", run: () => s.setDialog({ kind: "newTask" }) },
-      { icon: "tasks", label: "Görevler", ...(s.local ? { run: () => s.setView("tasks") } : { tab: { kind: "tasks" } }) },
+      { icon: "plus", label: "New task…", hint: "Ctrl N · can also start from an issue", run: () => s.setDialog({ kind: "newTask" }) },
+      { icon: "tasks", label: "Tasks", ...(s.local ? { run: () => s.setView("tasks") } : { tab: { kind: "tasks" } }) },
     ];
     if (s.local) {
       for (const b of s.bots) out.push({ icon: "bot", label: b.name, hint: "Bot", tab: { kind: "workspace", workspaceId: b.workspace_id } });
@@ -25,21 +25,21 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         for (const w of s.workspaces[p.id] ?? []) if (!w.archived && !s.bots.some((b) => b.workspace_id === w.id)) out.push({ icon: "layers", label: w.name, hint: `Workspace · ${p.name} · ${w.branch}`, tab: { kind: "workspace", workspaceId: w.id } });
       }
       out.push(
-        { icon: "plus", label: "Yeni bot…", hint: "Ctrl B", run: () => s.setDialog({ kind: "newBot" }) },
-        { icon: "folder", label: "Proje ekle…", run: () => s.setDialog({ kind: "addProject" }) },
-        { icon: "activity", label: "Etkinlik", run: () => s.setView("activity") },
+        { icon: "plus", label: "New bot…", hint: "Ctrl B", run: () => s.setDialog({ kind: "newBot" }) },
+        { icon: "folder", label: "Add project…", run: () => s.setDialog({ kind: "addProject" }) },
+        { icon: "activity", label: "Activity", run: () => s.setView("activity") },
       );
     }
-    for (const g of GROUPS) for (const i of g.items) if (s.local || !LOCAL_ONLY.includes(i.id)) out.push({ icon: i.icon, label: i.label, hint: "Ayarlar", run: () => s.openSettings(i.id) });
-    if (!s.local && s.user.is_admin) out.push({ icon: "folder", label: "Depo ekle…", run: () => s.setDialog({ kind: "addRepo" }) });
-    if (!s.local && s.user.is_admin) out.push({ icon: "settings", label: "Yönetim", tab: { kind: "admin" } });
+    for (const g of GROUPS) for (const i of g.items) if (s.local || !LOCAL_ONLY.includes(i.id)) out.push({ icon: i.icon, label: i.label, hint: "Settings", run: () => s.openSettings(i.id) });
+    if (!s.local && s.user.is_admin) out.push({ icon: "folder", label: "Add repository…", run: () => s.setDialog({ kind: "addRepo" }) });
+    if (!s.local && s.user.is_admin) out.push({ icon: "settings", label: "Administration", tab: { kind: "admin" } });
     for (const p of s.projects)
       for (const w of s.workspaces[p.id] ?? [])
         out.push(
-          ...(s.local ? [] : [{ icon: "plus", label: `Yeni görev: ${w.name}`, hint: `${p.name} · ${w.branch}`, tab: { kind: "new", workspaceId: w.id } } satisfies Cmd]),
-          { icon: "diff", label: `Farkları incele: ${w.name}`, hint: `${p.name} · ${w.branch}`, tab: { kind: "diff", workspaceId: w.id } },
+          ...(s.local ? [] : [{ icon: "plus", label: `New task: ${w.name}`, hint: `${p.name} · ${w.branch}`, tab: { kind: "new", workspaceId: w.id } } satisfies Cmd]),
+          { icon: "diff", label: `Review changes: ${w.name}`, hint: `${p.name} · ${w.branch}`, tab: { kind: "diff", workspaceId: w.id } },
         );
-    for (const r of s.races) out.push({ icon: "race", label: `Yarış: ${runTitle(r.prompt)}`, hint: `${r.entries.length} model`, tab: { kind: "race", raceId: r.id } });
+    for (const r of s.races) out.push({ icon: "race", label: `Race: ${runTitle(r.prompt)}`, hint: `${r.entries.length} models`, tab: { kind: "race", raceId: r.id } });
     for (const r of s.runs)
       out.push({ icon: "zap", label: runTitle(r.prompt), hint: `${r.project_name} · ${r.workspace_name}`, tab: { kind: "run", runId: r.id } });
     return out;
@@ -51,7 +51,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
   useEffect(() => { if (ws) api.files(ws.id).then(setFiles).catch(() => {}); }, [ws?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => {
-    const low = (x: string) => x.toLocaleLowerCase("tr");
+    const low = (x: string) => x.toLowerCase();
     const words = low(q).split(/\s+/).filter(Boolean);
     const hit = (x: string) => { const l = low(x); return words.every((w) => l.includes(w)); };
     // Matches in the name itself come before matches in the hint.
@@ -77,7 +77,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={s.local ? "Dosya, workspace, bot, ayar veya komut ara…" : "Görev, workspace veya komut ara…"}
+            placeholder={s.local ? "Search files, workspaces, bots, settings or commands…" : "Search tasks, workspaces or commands…"}
             onKeyDown={(e) => {
               if (e.key === "Escape") onClose();
               if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => Math.min(x + 1, list.length - 1)); }
@@ -87,7 +87,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
           />
         </div>
         <div className="pal-list">
-          {list.length === 0 && <div className="muted pad">Sonuç yok</div>}
+          {list.length === 0 && <div className="muted pad">No results</div>}
           {list.map((c, k) => (
             <button key={k} className={`pal-item ${k === i ? "on" : ""}`} onMouseEnter={() => setI(k)} onClick={() => pick(c)}>
               <Icon name={c.icon} size={14} />

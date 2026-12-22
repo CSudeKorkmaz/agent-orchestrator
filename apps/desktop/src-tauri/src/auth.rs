@@ -18,7 +18,7 @@ pub fn normalize_server(url: &str) -> anyhow::Result<String> {
     let u = url.trim().trim_end_matches('/').to_string();
     let is_local = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|p| u.starts_with(p));
     if !(u.starts_with("https://") || is_local) {
-        bail!("Sunucu adresi https:// ile başlamalı (yerel geliştirme için http://localhost kabul edilir)");
+        bail!("The server address must start with https:// (http://localhost is accepted for local development)");
     }
     Ok(u)
 }
@@ -29,12 +29,12 @@ pub async fn exchange(http: &reqwest::Client, server: &str, api_key: &str) -> an
         .json(&TokenRequest { api_key: api_key.to_string() })
         .send()
         .await
-        .context("Sunucuya ulaşılamadı")?;
+        .context("Could not reach the server")?;
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
-        bail!("API anahtarı geçersiz veya iptal edilmiş");
+        bail!("The API key is invalid or has been revoked");
     }
     if !resp.status().is_success() {
-        bail!("Sunucu hatası: {}", resp.status());
+        bail!("Server error: {}", resp.status());
     }
     let t: TokenResponse = resp.json().await?;
     Ok(Session { server: server.to_string(), token: t.session_token, user: t.user })
@@ -45,7 +45,7 @@ fn entry(server: &str) -> anyhow::Result<keyring::Entry> {
 }
 
 pub fn store_key(server: &str, key: &str) -> anyhow::Result<()> {
-    entry(server)?.set_password(key).context("Anahtar işletim sistemi kasasına yazılamadı")
+    entry(server)?.set_password(key).context("Could not store the key in the operating system keychain")
 }
 
 pub fn load_key(server: &str) -> anyhow::Result<Option<String>> {

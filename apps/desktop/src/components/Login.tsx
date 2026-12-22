@@ -29,24 +29,24 @@ export default function Login({ onLogin, initialError }: { onLogin: (server: str
     <div className="login-page">
       <form className="login-card" onSubmit={submit}>
         <div className="login-logo"><span className="logo big">◆</span></div>
-        <h1>ADE'ye giriş yapın</h1>
-        <p className="muted">Kurumunuzun ajan geliştirme ortamı</p>
+        <h1>Sign in to ADE</h1>
+        <p className="muted">Your organization's agent development environment</p>
         <label>
-          Sunucu adresi
-          <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://ade.sirket.local" required />
+          Server address
+          <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://ade.company.local" required />
         </label>
         <label>
-          API anahtarı
+          API key
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="ade_k_…" required autoFocus />
         </label>
         {error && <div className="err">{error}</div>}
-        <button className="btn primary full lg" disabled={busy}>{busy ? "Giriş yapılıyor…" : "Giriş yap"}</button>
-        <button type="button" className="link center-text" onClick={() => setHelp(!help)}>Bu bilgileri nereden alırım?</button>
+        <button className="btn primary full lg" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button type="button" className="link center-text" onClick={() => setHelp(!help)}>Where do I get these?</button>
         {help && (
           <div className="help muted">
-            Sunucu adresini ve kişisel API anahtarınızı ADE yöneticiniz verir. Yönetici, uygulamadaki
-            <strong> Yönetim → Kullanıcılar</strong> ekranından sizin için anahtar üretebilir.
-            Anahtar bu bilgisayarın güvenli kasasında saklanır; bir sonraki açılışta otomatik giriş yapılır.
+            Your ADE administrator gives you the server address and your personal API key. An administrator can generate a key for you from
+          <strong> Administration → Users</strong> in the app.
+          {" "}The key is kept in this computer's secure keychain; next time you are signed in automatically.
           </div>
         )}
       </form>

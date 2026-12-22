@@ -117,10 +117,10 @@ pub async fn create_repo(dir: &Path, title: &str, readme: &str) -> anyhow::Resul
     }
     std::fs::write(dir.join("README.md"), format!("# {title}\n\n{readme}"))?;
     run(vec!["add", "-A"]).output().await?;
-    let out = run(vec!["commit", "-q", "-m", "İlk commit"]).output().await?;
+    let out = run(vec!["commit", "-q", "-m", "Initial commit"]).output().await?;
     if !out.status.success() {
         // No git identity configured: commit as ADE.
-        git(dir, &["commit", "-q", "-m", "İlk commit"], None).await?;
+        git(dir, &["commit", "-q", "-m", "Initial commit"], None).await?;
     }
     Ok(())
 }

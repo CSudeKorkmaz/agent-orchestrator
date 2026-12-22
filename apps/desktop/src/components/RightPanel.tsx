@@ -16,8 +16,8 @@ export default function RightPanel({ workspace, embedded }: { workspace: Workspa
       <aside className="rpanel">
         <div className="rp-body">
           <div className="empty sm">
-            <p><strong>{workspace.name}</strong> arşivde. Klasörü sunucudan kaldırıldı; branch'i (<span className="mono">{workspace.branch}</span>) ve görev geçmişi duruyor.</p>
-            <button className="btn primary sm" onClick={async () => { await api.unarchive(workspace.id); await s.reloadProjects(); }}>Geri yükle</button>
+            <p><strong>{workspace.name}</strong> is archived. Its folder was removed from the server; its branch (<span className="mono">{workspace.branch}</span>) and task history are kept.</p>
+            <button className="btn primary sm" onClick={async () => { await api.unarchive(workspace.id); await s.reloadProjects(); }}>Restore</button>
           </div>
         </div>
       </aside>
@@ -29,10 +29,10 @@ export default function RightPanel({ workspace, embedded }: { workspace: Workspa
   return (
     <aside className="rpanel">
       <div className="rp-tabs">
-        {T("history", "undo", "Turlar")}
-        {T("changes", "diff", "Değişiklikler")}
+        {T("history", "undo", "Turns")}
+        {T("changes", "diff", "Changes")}
         {!embedded && T("terminal", "terminal", "Terminal")}
-        {T("preview", "globe", "Önizleme")}
+        {T("preview", "globe", "Preview")}
       </div>
       <div className="rp-body">
         {tab === "changes" && <Changes workspace={workspace} />}
@@ -59,32 +59,32 @@ function Preview({ workspace }: { workspace: Workspace }) {
   return (
     <div className="changes">
       <p className="muted tiny">
-        Workspace'te çalışan web uygulamasını ayrı bir pencerede açar. Pencerenin sağ altındaki <strong>◆ Tasarım modu</strong> ile
-        sayfadaki bir öğeye tıklayın: HTML'i ve stilleri ajana yazdığınız mesaja eklenir.
+        Opens the web app running in the workspace in a separate window. Use <strong>◆ Design mode</strong> at the bottom right of that window and
+          click an element on the page: its HTML and styles are added to your message to the agent.
       </p>
-      <div className="sub-head">Çalışan sunucular</div>
+      <div className="sub-head">Running servers</div>
       {ports === null && <span className="spin sm" />}
       {ports?.length === 0 && (
         <div className="muted tiny">
-          Dinleyen port bulunamadı. Terminalde geliştirme sunucusunu başlatın, ör. <code>npm run dev -- --host 127.0.0.1 --port 5173</code>,
-          ya da ajana "uygulamayı 5173 portunda başlat" deyin.
+          No listening ports found. Start a development server in the terminal, e.g. <code>npm run dev -- --host 127.0.0.1 --port 5173</code>,
+          {" "}or tell the agent "start the app on port 5173".
         </div>
       )}
       <div className="files">
         {ports?.map((p) => (
           <button key={p} className="file-row" onClick={() => open(p)}>
             <Icon name="globe" size={13} /> <span className="grow mono">127.0.0.1:{p}</span>
-            <span className="tiny muted">Aç</span> <Icon name="external" size={12} />
+            <span className="tiny muted">Open</span> <Icon name="external" size={12} />
           </button>
         ))}
       </div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); const n = Number(port); if (n) open(n); }}>
-        <input className="grow" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} placeholder="Port, ör. 5173" />
-        <button className="btn sm" disabled={!port}>Aç</button>
+        <input className="grow" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} placeholder="Port, e.g. 5173" />
+        <button className="btn sm" disabled={!port}>Open</button>
       </form>
-      {s.previewed.includes(workspace.id) && <div className="okmsg">Önizleme açık. Tasarım modunda seçtiğiniz öğeler mesaj kutusunda görünür.</div>}
+      {s.previewed.includes(workspace.id) && <div className="okmsg">Preview is open. Elements you pick in design mode appear in the message box.</div>}
       {err && <div className="err">{err}</div>}
-      <p className="muted tiny">Not: Önizlenen uygulamanın kendi <code>/v1/</code> yolları ADE'ninkilerle çakışır; bu yollar önizlemede çalışmaz.</p>
+      <p className="muted tiny">Note: the previewed app's own <code>/v1/</code> paths clash with ADE's; those paths do not work in the preview.</p>
     </div>
   );
 }
@@ -123,7 +123,7 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
   };
   const commit = () => act("commit", async () => {
     const r = await api.commit(workspace.id, msg.trim());
-    setNote({ ok: true, text: `Commit oluşturuldu: ${r.commit.slice(0, 7)}` });
+    setNote({ ok: true, text: `Commit created: ${r.commit.slice(0, 7)}` });
     setMsg("");
     setPushed(null);
     load();
@@ -131,7 +131,7 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
   const push = () => act("push", async () => {
     const r = await api.push(workspace.id);
     setPushed(r);
-    setNote({ ok: true, text: `${r.branch} uzak depoya gönderildi.` });
+    setNote({ ok: true, text: `${r.branch} was pushed to the remote.` });
   });
   const draftCommit = () => act("ai", async () => {
     const t = await api.aiText(workspace.id, model, "commit");
@@ -141,7 +141,7 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
     setConfirmMerge(false);
     const r = await api.merge(workspace.id);
     setMerged(r);
-    setNote({ ok: true, text: `${r.base} branch'ine birleştirildi (${r.kind === "fast-forward" ? "ileri sarma" : "birleştirme commit'i"}, ${r.commit.slice(0, 7)}).` });
+    setNote({ ok: true, text: `Merged into ${r.base} (${r.kind === "fast-forward" ? "fast-forward" : "merge commit"}, ${r.commit.slice(0, 7)}).` });
     load();
   });
   const archive = () => act("archive", async () => {
@@ -162,28 +162,28 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
       <div className="ch-head">
         <span className="mono tiny ellipsis" title={`${workspace.branch} → ${workspace.base_branch}`}><Icon name="branch" size={11} /> {workspace.branch} → {workspace.base_branch}</span>
         <span className="grow" />
-        {bf.length > 0 && <span className="tiny" title="Ana branch'e göre toplam"><span className="add">+{adds}</span> <span className="del">−{dels}</span></span>}
-        <button className="ibtn" title="Yenile" onClick={load}><Icon name="refresh" size={13} /></button>
+        {bf.length > 0 && <span className="tiny" title="Total compared to the main branch"><span className="add">+{adds}</span> <span className="del">−{dels}</span></span>}
+        <button className="ibtn" title="Refresh" onClick={load}><Icon name="refresh" size={13} /></button>
       </div>
 
       {bf.length > 0 && (
         <button className="review-cta" onClick={() => s.open({ kind: "diff", workspaceId: workspace.id })}>
           <Icon name="diff" size={15} />
           <div className="grow">
-            <div>Değişiklikleri incele</div>
+            <div>Review changes</div>
             <div className="muted tiny">
-              {bf.length} dosya{aiLines > 0 ? ` · ${aiLines} satır ajandan` : ""}{openNotes > 0 ? ` · ${openNotes} gönderilmemiş not` : " · satırlara not bırakıp ajana gönderin"}
+              {bf.length} file{bf.length === 1 ? "" : "s"}{aiLines > 0 ? ` · ${aiLines} lines by the agent` : ""}{openNotes > 0 ? ` · ${openNotes} unsent notes` : " · leave notes on lines and send them to the agent"}
             </div>
           </div>
           <Icon name="chevronRight" size={14} className="muted" />
         </button>
       )}
 
-      {stage === "clean" && !branchOnly && <div className="empty sm">Henüz değişiklik yok. Ajan dosya değiştirdikçe burada görünür.</div>}
+      {stage === "clean" && !branchOnly && <div className="empty sm">No changes yet. They appear here as the agent edits files.</div>}
 
       {lf.length > 0 && !branchOnly && (
         <>
-          <div className="sub-head">Commit edilmemiş · {lf.length} dosya</div>
+          <div className="sub-head">Uncommitted · {lf.length} file{lf.length === 1 ? "" : "s"}</div>
           <div className="files">
             {lf.map((f) => (
               <button key={f.path} className="file-row" onClick={() => s.open({ kind: "diff", workspaceId: workspace.id })} title={f.path}>
@@ -195,15 +195,15 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
           </div>
           <div className="commit-box">
             <div className="commit-input">
-              <textarea rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Commit mesajı (Ctrl+Enter)"
+              <textarea rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Commit message (Ctrl+Enter)"
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && msg.trim()) commit(); }} />
-              <button className="ibtn ai-btn" title="Mesajı yapay zekâ ile yaz" disabled={!model || busy !== null} onClick={draftCommit}>
+              <button className="ibtn ai-btn" title="Write the message with AI" disabled={!model || busy !== null} onClick={draftCommit}>
                 {busy === "ai" ? <span className="spin sm" /> : <Icon name="sparkle" size={14} />}
               </button>
             </div>
             <button className="btn primary sm full" disabled={!msg.trim() || busy !== null || busyRun} onClick={commit}
-              title={busyRun ? "Ajan çalışırken commit yapılamaz" : ""}>
-              <Icon name="commit" size={13} /> {busy === "commit" ? "…" : `Commit (${lf.length} dosya)`}
+              title={busyRun ? "Cannot commit while the agent is working" : ""}>
+              <Icon name="commit" size={13} /> {busy === "commit" ? "…" : `Commit (${lf.length} file${lf.length === 1 ? "" : "s"})`}
             </button>
           </div>
         </>
@@ -211,9 +211,9 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
 
       {stage === "push" && !branchOnly && (
         <div className="git-step">
-          <div className="muted tiny">Tüm değişiklikler commit edildi. Branch'i projenin deposuna gönderin; ana branch'e asla doğrudan gönderilmez.</div>
+          <div className="muted tiny">All changes are committed. Push the branch to the project's repository; the main branch is never pushed to directly.</div>
           <button className="btn primary sm full" disabled={busy !== null || busyRun} onClick={push}>
-            <Icon name="upload" size={13} /> {busy === "push" ? "Gönderiliyor…" : `Push · ${workspace.branch}`}
+            <Icon name="upload" size={13} /> {busy === "push" ? "Pushing…" : `Push · ${workspace.branch}`}
           </button>
         </div>
       )}
@@ -222,29 +222,29 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
         <div className="git-step">
           {pushed.compare_url ? (
             <button className="btn primary sm full" onClick={() => openExternal(pushed.compare_url!)}>
-              <Icon name="pr" size={13} /> PR / MR aç <Icon name="external" size={12} />
+              <Icon name="pr" size={13} /> Open PR / MR <Icon name="external" size={12} />
             </button>
           ) : (
-            <div className="muted tiny">Bu deponun web adresi tanınmadı (GitHub/GitLab/Bitbucket değil). Branch gönderildi; PR'ı deponuzun arayüzünden açabilirsiniz.</div>
+            <div className="muted tiny">This repository's web address was not recognized (not GitHub/GitLab/Bitbucket). The branch was pushed; you can open the PR from your repository's own site.</div>
           )}
           <button className="btn sm full" disabled={!model || busy !== null} onClick={draftPr}>
-            {busy === "pr" ? <span className="spin sm" /> : <Icon name="sparkle" size={13} />} PR başlığı ve açıklaması yaz
+            {busy === "pr" ? <span className="spin sm" /> : <Icon name="sparkle" size={13} />} Write PR title and description
           </button>
-          <button className="link tiny" onClick={push}>Tekrar push et</button>
+          <button className="link tiny" onClick={push}>Push again</button>
         </div>
       )}
 
       {project?.allow_direct_merge && bf.length > 0 && lf.length === 0 && !merged && (
         <div className="git-step">
-          <div className="muted tiny">Ya da PR açmadan doğrudan <strong>{workspace.base_branch}</strong> branch'ine birleştirin. Zorla gönderilmez; çakışma varsa durur.</div>
+          <div className="muted tiny">Or merge straight into <strong>{workspace.base_branch}</strong> without a PR. Never forced; stops on conflict.</div>
           {confirmMerge ? (
             <div className="row">
-              <button className="btn primary sm grow" disabled={busy !== null || busyRun} onClick={merge}>{busy === "merge" ? "Birleştiriliyor…" : `Evet, ${workspace.base_branch}'e birleştir`}</button>
-              <button className="btn ghost sm" onClick={() => setConfirmMerge(false)}>Vazgeç</button>
+              <button className="btn primary sm grow" disabled={busy !== null || busyRun} onClick={merge}>{busy === "merge" ? "Merging…" : `Yes, merge into ${workspace.base_branch}`}</button>
+              <button className="btn ghost sm" onClick={() => setConfirmMerge(false)}>Cancel</button>
             </div>
           ) : (
             <button className="btn sm full" disabled={busy !== null || busyRun} onClick={() => setConfirmMerge(true)}>
-              <Icon name="branch" size={13} /> {workspace.base_branch}'e birleştir
+              <Icon name="branch" size={13} /> Merge into {workspace.base_branch}
             </button>
           )}
         </div>
@@ -252,9 +252,9 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
 
       {(merged || (stage === "pr" && pushed)) && (
         <div className="git-step done-step">
-          <div className="muted tiny">İş bitti mi? Workspace'i arşivleyin: sunucudaki klasörü silinir, branch'i ve görev geçmişi kalır; istediğinizde geri yüklenir.</div>
+          <div className="muted tiny">Done? Archive the workspace: its folder on the server is deleted, its branch and task history are kept; you can restore it at any time.</div>
           <button className="btn ghost sm full" disabled={busy !== null || busyRun} onClick={archive}>
-            <Icon name="history" size={13} /> {busy === "archive" ? "Arşivleniyor…" : "Workspace'i arşivle"}
+            <Icon name="history" size={13} /> {busy === "archive" ? "Archiving…" : "Archive workspace"}
           </button>
         </div>
       )}
@@ -262,12 +262,12 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
       {pr && (
         <div className="pr-draft">
           <div className="row"><strong className="grow">{pr.title}</strong><CopyBtn text={pr.title} /></div>
-          {pr.body && <><pre className="pr-body">{pr.body}</pre><div className="row"><span className="grow" /><CopyBtn text={pr.body} label="Açıklamayı kopyala" /></div></>}
+          {pr.body && <><pre className="pr-body">{pr.body}</pre><div className="row"><span className="grow" /><CopyBtn text={pr.body} label="Copy description" /></div></>}
         </div>
       )}
 
       {models.length > 1 && (busy === null) && ((lf.length > 0 && !branchOnly) || stage === "pr") && (
-        <label className="tiny muted row">Yazım modeli
+        <label className="tiny muted row">Writing model
           <select className="model-select" value={model} onChange={(e) => setModel(e.target.value)}>
             {models.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
           </select>
@@ -278,11 +278,11 @@ export function Changes({ workspace, branchOnly, version, pushResult }: { worksp
   );
 }
 
-function CopyBtn({ text, label = "Kopyala" }: { text: string; label?: string }) {
+function CopyBtn({ text, label = "Copy" }: { text: string; label?: string }) {
   const [ok, setOk] = useState(false);
   return (
     <button className="link tiny" onClick={() => { navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500); }}>
-      <Icon name={ok ? "check" : "copy"} size={11} /> {ok ? "Kopyalandı" : label}
+      <Icon name={ok ? "check" : "copy"} size={11} /> {ok ? "Copied" : label}
     </button>
   );
 }
@@ -319,14 +319,14 @@ export function History({ workspace }: { workspace: Workspace }) {
   };
   const restore = async (c: Checkpoint) => {
     setConfirm(null);
-    try { await api.restore(c.id); setMsg(`Çalışma kopyası ${ago(c.created_at)} önceki haline getirildi.`); s.refresh(); } catch (e) { setMsg(String(e)); }
+    try { await api.restore(c.id); setMsg(`Working copy restored (checkpoint: ${ago(c.created_at)}).`); s.refresh(); } catch (e) { setMsg(String(e)); }
   };
 
   return (
     <div className="history">
-      <p className="muted tiny">Ajan her turdan önce ve sonra, dosyalar değiştiyse otomatik bir geri alma noktası alır. Geri almak yalnızca bu workspace'in dosyalarını o ana getirir; commit geçmişi değişmez.</p>
+      <p className="muted tiny">A restore point is taken automatically before and after each turn if files changed. Restoring only brings this workspace's files back to that moment; commit history does not change.</p>
       {msg && <div className="okmsg">{msg}</div>}
-      {items.length === 0 && <div className="empty sm">Henüz geri alma noktası yok. Ajan dosya değiştirdiğinde burada görünür.</div>}
+      {items.length === 0 && <div className="empty sm">No restore points yet. They appear here when the agent changes files.</div>}
       <div className="timeline">
         {items.map(({ c, r }, i) => {
           const d = diffs[c.id];
@@ -337,30 +337,30 @@ export function History({ workspace }: { workspace: Workspace }) {
                 <div className="row">
                   <button className="grow tl-title" onClick={() => toggle(c.id)}>
                     <Icon name={open === c.id ? "chevronDown" : "chevronRight"} size={12} />
-                    <span className="ellipsis">{c.step <= 1 && i === items.length - 1 ? "Başlangıç" : runTitle(r.prompt)}</span>
+                    <span className="ellipsis">{c.step <= 1 && i === items.length - 1 ? "Start" : runTitle(r.prompt)}</span>
                   </button>
                   <span className="muted tiny nowrap">{ago(c.created_at)}</span>
                 </div>
                 <div className="row tiny muted">
                   <span className="mono">{c.commit.slice(0, 7)}</span>
                   <span>· {modelName(s, r.model)}</span>
-                  {d && <span>· {d.files.length} dosya <span className="add">+{d.files.reduce((a, f) => a + f.additions, 0)}</span> <span className="del">−{d.files.reduce((a, f) => a + f.deletions, 0)}</span></span>}
+                  {d && <span>· {d.files.length} file{d.files.length === 1 ? "" : "s"} <span className="add">+{d.files.reduce((a, f) => a + f.additions, 0)}</span> <span className="del">−{d.files.reduce((a, f) => a + f.deletions, 0)}</span></span>}
                   <span className="grow" />
                   {confirm === c.id ? (
                     <>
-                      <button className="link" onClick={() => restore(c)}>Evet, geri al</button>
-                      <button className="link muted" onClick={() => setConfirm(null)}>Vazgeç</button>
+                      <button className="link" onClick={() => restore(c)}>Yes, restore</button>
+                      <button className="link muted" onClick={() => setConfirm(null)}>Cancel</button>
                     </>
                   ) : (
-                    <button className="link" disabled={busy} title={busy ? "Ajan çalışırken geri alınamaz" : "Dosyaları bu ana getir"} onClick={() => setConfirm(c.id)}>
-                      <Icon name="undo" size={11} /> Buraya geri al
+                    <button className="link" disabled={busy} title={busy ? "Cannot restore while the agent is working" : "Bring files back to this moment"} onClick={() => setConfirm(c.id)}>
+                      <Icon name="undo" size={11} /> Restore to here
                     </button>
                   )}
                 </div>
                 {open === c.id && (
                   d ? (
-                    d.diff.trim() ? <MiniDiff text={d.diff} /> : <div className="muted tiny">Bu noktada dosya değişikliği yok (başlangıç durumu).</div>
-                  ) : <div className="muted tiny"><span className="spin" /> Yükleniyor…</div>
+                    d.diff.trim() ? <MiniDiff text={d.diff} /> : <div className="muted tiny">No file changes at this point (initial state).</div>
+                  ) : <div className="muted tiny"><span className="spin" /> Loading…</div>
                 )}
               </div>
             </div>

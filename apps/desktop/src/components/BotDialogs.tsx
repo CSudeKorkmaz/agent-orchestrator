@@ -28,19 +28,19 @@ function HostSelect() {
   return (
     <div className="pick" ref={ref}>
       <button type="button" className="pick-btn" onClick={() => setOpen(!open)}>
-        <Icon name="cpu" size={13} /> <span className="grow">Bu bilgisayar</span> <Icon name="chevronDown" size={12} />
+        <Icon name="cpu" size={13} /> <span className="grow">This computer</span> <Icon name="chevronDown" size={12} />
       </button>
       {open && (
         <div className="pick-menu">
-          <button type="button" className="pick-row on" onClick={() => setOpen(false)}><Icon name="check" size={12} /> Bu bilgisayar <span className="muted tiny">yerel</span></button>
+          <button type="button" className="pick-row on" onClick={() => setOpen(false)}><Icon name="check" size={12} /> This computer <span className="muted tiny">local</span></button>
           <div className="am-sep" />
-          <button type="button" className="pick-row" onClick={() => { setOpen(false); setInfo(true); }}><Icon name="settings" size={12} /> Hostları yönet…</button>
+          <button type="button" className="pick-row" onClick={() => { setOpen(false); setInfo(true); }}><Icon name="settings" size={12} /> Manage hosts…</button>
         </div>
       )}
       {info && (
         <div className="note-box tiny">
           <Icon name="alert" size={13} />
-          <span>Şimdilik yalnızca bu bilgisayar kullanılabilir. SSH ile başka makinede ya da ekip sunucusunda bot çalıştırma sonraki sürümde. <button type="button" className="link" onClick={() => setInfo(false)}>Tamam</button></span>
+          <span>Only this computer is available for now. Running bots on another machine over SSH or on the team server comes in a later version. <button type="button" className="link" onClick={() => setInfo(false)}>OK</button></span>
         </div>
       )}
     </div>
@@ -84,26 +84,26 @@ export function NewBotDialog() {
   return (
     <div className="modal bot-modal">
       <div className="modal-head">
-        <h2>Yeni bot</h2>
+        <h2>New bot</h2>
         <span className="grow" />
-        <button className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        <button className="ibtn" onClick={() => s.setDialog(null)} title="Close (Esc)"><Icon name="x" size={15} /></button>
       </div>
       <div className="bot-top">
         <div className="bot-avatar">{(name.trim()[0] ?? "?").toUpperCase()}</div>
-        <label className="grow">Ad
-          <input autoFocus value={name} maxLength={60} placeholder="Botunuza bir ad verin" onChange={(e) => setName(e.target.value)} />
+        <label className="grow">Name
+          <input autoFocus value={name} maxLength={60} placeholder="Give your bot a name" onChange={(e) => setName(e.target.value)} />
         </label>
       </div>
-      <label>Kimlik
-        <textarea rows={4} value={identity} maxLength={4000} placeholder="Kim olduğu ve ne yaptığı. Örn: PR'ları inceleyen, test eksiklerini bulup düzelten titiz bir kod gözden geçirici." onChange={(e) => setIdentity(e.target.value)} />
+      <label>Identity
+        <textarea rows={4} value={identity} maxLength={4000} placeholder="Who it is and what it does. E.g. a careful code reviewer that checks PRs and finds and fills test gaps." onChange={(e) => setIdentity(e.target.value)} />
       </label>
       <div className="bot-grid">
         <label>Host
           <HostSelect />
         </label>
-        <label>Ajan
+        <label>Agent
           <select value={agent} onChange={(e) => setAgent(e.target.value)}>
-            {installed.length === 0 && <option value="">Kurulu ajan yok</option>}
+            {installed.length === 0 && <option value="">No agents installed</option>}
             {installed.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
@@ -113,19 +113,19 @@ export function NewBotDialog() {
         {linked ? (
           <div className="linked">
             <Icon name="folder" size={13} /> <span className="grow ellipsis"><b>{linked.name}</b> <span className="muted mono tiny">{homeDir(linked.repo_url)}</span></span>
-            <button type="button" className="link tiny" onClick={() => setMenu(!menu)}>Değiştir</button>
-            <button type="button" className="ibtn soft" title="Projeyi kaldır" onClick={() => setProjectId(null)}><Icon name="x" size={12} /></button>
+            <button type="button" className="link tiny" onClick={() => setMenu(!menu)}>Change</button>
+            <button type="button" className="ibtn soft" title="Remove project" onClick={() => setProjectId(null)}><Icon name="x" size={12} /></button>
           </div>
         ) : (
           <button type="button" className="link-project" onClick={() => setMenu(!menu)}>
-            <Icon name="plus" size={13} /> Projeye bağla
+            <Icon name="plus" size={13} /> Link to a project
           </button>
         )}
         {menu && (
           <div className="pick-menu wide">
-            {projects.length > 5 && <input className="pick-search" autoFocus placeholder="Proje ara…" value={q} onChange={(e) => setQ(e.target.value)} />}
+            {projects.length > 5 && <input className="pick-search" autoFocus placeholder="Search projects…" value={q} onChange={(e) => setQ(e.target.value)} />}
             <button type="button" className={`pick-row ${projectId === null ? "on" : ""}`} onClick={() => { setProjectId(null); setMenu(false); }}>
-              <span className="am-check">{projectId === null && <Icon name="check" size={12} />}</span> Yok (bağımsız)
+              <span className="am-check">{projectId === null && <Icon name="check" size={12} />}</span> None (standalone)
             </button>
             {shown.map((p) => (
               <button type="button" key={p.id} className={`pick-row ${projectId === p.id ? "on" : ""}`} onClick={() => { setProjectId(p.id); setMenu(false); }}>
@@ -133,23 +133,23 @@ export function NewBotDialog() {
                 <span className="grow ellipsis">{p.name}</span> <span className="muted mono tiny ellipsis">{homeDir(p.repo_url)}</span>
               </button>
             ))}
-            {shown.length === 0 && q && <div className="muted tiny pick-empty">Eşleşen proje yok</div>}
+            {shown.length === 0 && q && <div className="muted tiny pick-empty">No matching projects</div>}
             <div className="am-sep" />
-            <button type="button" className="pick-row" onClick={() => { keep(); s.setDialog({ kind: "addProject", then: "newBot" }); }}><Icon name="plus" size={12} /> Proje ekle…</button>
-            <button type="button" className="pick-row" onClick={() => { keep(); s.setDialog({ kind: "manageProjects" }); }}><Icon name="settings" size={12} /> Projeleri yönet</button>
+            <button type="button" className="pick-row" onClick={() => { keep(); s.setDialog({ kind: "addProject", then: "newBot" }); }}><Icon name="plus" size={12} /> Add project…</button>
+            <button type="button" className="pick-row" onClick={() => { keep(); s.setDialog({ kind: "manageProjects" }); }}><Icon name="settings" size={12} /> Manage projects</button>
           </div>
         )}
       </div>
       <div className="muted tiny">
         {linked
-          ? <>Bot bu projenin <span className="mono">bot-…</span> branch'inde kendi worktree'sinde çalışır; ana klasöre dokunmaz.</>
-          : <>Bağımsız bot kendi klasöründe çalışır (<span className="mono">~/ade/bots/…</span>). İstediğiniz zaman bir projeye bağlı yeni bot açabilirsiniz.</>}
+          ? <>The bot works in its own worktree on this project's <span className="mono">bot-…</span> branch; it never touches the main folder.</>
+          : <>A standalone bot works in its own folder (<span className="mono">~/ade/bots/…</span>). You can create a new bot linked to a project at any time.</>}
       </div>
       {err && <div className="err">{err}</div>}
       <div className="row">
         <span className="grow" />
-        <button className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>
-        <button className="btn primary" disabled={busy || !name.trim() || !agent} onClick={create}>{busy ? "Oluşturuluyor…" : "Oluştur"}</button>
+        <button className="btn ghost" onClick={() => s.setDialog(null)}>Cancel</button>
+        <button className="btn primary" disabled={busy || !name.trim() || !agent} onClick={create}>{busy ? "Creating…" : "Create"}</button>
       </div>
     </div>
   );
@@ -174,10 +174,10 @@ export function AddProjectDialog({ step: initial, then }: { step?: "browse" | "c
   return (
     <div className="modal add-project">
       <div className="modal-head">
-        {step && <button className="ibtn" title="Geri" onClick={back}><Icon name="chevronLeft" size={15} /></button>}
-        <h2>{step === "browse" ? "Klasör seç" : step === "clone" ? "URL'den klonla" : step === "create" ? "Yeni proje oluştur" : "Proje ekle"}</h2>
+        {step && <button className="ibtn" title="Back" onClick={back}><Icon name="chevronLeft" size={15} /></button>}
+        <h2>{step === "browse" ? "Choose folder" : step === "clone" ? "Clone from URL" : step === "create" ? "Create new project" : "Add project"}</h2>
         <span className="grow" />
-        <button className="ibtn" onClick={close} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        <button className="ibtn" onClick={close} title="Close (Esc)"><Icon name="x" size={15} /></button>
       </div>
       {!step && (
         <>
@@ -185,15 +185,15 @@ export function AddProjectDialog({ step: initial, then }: { step?: "browse" | "c
           <div className="add-options">
             <button className="add-opt" onClick={() => setStep("browse")}>
               <Icon name="folder" size={18} />
-              <span><b>Klasör seç</b><span className="muted tiny">Bilgisayarınızdaki bir git deposu</span></span>
+              <span><b>Choose folder</b><span className="muted tiny">A git repository on your computer</span></span>
             </button>
             <button className="add-opt" onClick={() => setStep("clone")}>
               <Icon name="globe" size={18} />
-              <span><b>URL'den klonla</b><span className="muted tiny">GitHub, GitLab veya başka bir git adresi</span></span>
+              <span><b>Clone from URL</b><span className="muted tiny">GitHub, GitLab or any other git address</span></span>
             </button>
             <button className="add-opt" onClick={() => setStep("create")}>
               <Icon name="plus" size={18} />
-              <span><b>Yeni proje oluştur</b><span className="muted tiny">Boş bir git deposu açar</span></span>
+              <span><b>Create new project</b><span className="muted tiny">Creates an empty git repository</span></span>
             </button>
           </div>
         </>
@@ -225,24 +225,24 @@ function BrowseStep({ onDone }: { onDone: (p: Project) => void }) {
   return (
     <div className="browse">
       <form className="row" onSubmit={(e) => { e.preventDefault(); go(typed); }}>
-        <button type="button" className="ibtn" title="Üst klasör" disabled={!list?.parent} onClick={() => list?.parent && go(list.parent)}><Icon name="chevronLeft" size={14} /></button>
-        <button type="button" className="ibtn" title="Ev klasörü" onClick={() => go()}><Icon name="home" size={14} /></button>
-        <input className="grow mono" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="~/projeler" />
+        <button type="button" className="ibtn" title="Parent folder" disabled={!list?.parent} onClick={() => list?.parent && go(list.parent)}><Icon name="chevronLeft" size={14} /></button>
+        <button type="button" className="ibtn" title="Home folder" onClick={() => go()}><Icon name="home" size={14} /></button>
+        <input className="grow mono" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="~/projects" />
       </form>
       <div className="browse-list">
-        {list?.entries.length === 0 && <div className="muted tiny pick-empty">Bu klasörde alt klasör yok.</div>}
+        {list?.entries.length === 0 && <div className="muted tiny pick-empty">No subfolders in this folder.</div>}
         {list?.entries.map((e) => (
           <div key={e.path} className="browse-row" onDoubleClick={() => go(e.path)}>
             <Icon name={e.is_git ? "branch" : "folder"} size={13} className={e.is_git ? "" : "muted"} />
             <button className="grow ellipsis browse-name" onClick={() => go(e.path)}>{e.name}</button>
-            {e.is_git && <button className="btn sm" disabled={busy} onClick={() => add(e.path)}>Ekle</button>}
+            {e.is_git && <button className="btn sm" disabled={busy} onClick={() => add(e.path)}>Add</button>}
           </div>
         ))}
       </div>
       {err && <div className="err">{err}</div>}
       <div className="row">
-        <span className="muted tiny grow">{list?.is_git ? "Bu klasör bir git deposu." : "Git deposu olan klasörler dal simgesiyle görünür."}</span>
-        <button className="btn primary" disabled={busy || !list?.is_git} onClick={() => list && add(list.path)}>{busy ? "Ekleniyor…" : "Bu klasörü ekle"}</button>
+        <span className="muted tiny grow">{list?.is_git ? "This folder is a git repository." : "Folders that are git repositories show a branch icon."}</span>
+        <button className="btn primary" disabled={busy || !list?.is_git} onClick={() => list && add(list.path)}>{busy ? "Adding…" : "Add this folder"}</button>
       </div>
     </div>
   );
@@ -265,22 +265,22 @@ function CloneStep({ onDone }: { onDone: (p: Project) => void }) {
   };
   return (
     <form className="col" onSubmit={submit}>
-      <p className="muted tiny">Git adresini girin ve nereye klonlanacağını seçin. Özel depolar için bilgisayarınızdaki git kimlik bilgileri (SSH anahtarı ya da kayıtlı token) kullanılır.</p>
-      <label>Git adresi
-        <input autoFocus className="mono" value={url} placeholder="https://github.com/kullanici/depo.git" onChange={(e) => setUrl(e.target.value)} />
+      <p className="muted tiny">Enter the git address and choose where to clone it. Private repositories use your computer's git credentials (SSH key or saved token).</p>
+      <label>Git address
+        <input autoFocus className="mono" value={url} placeholder="https://github.com/user/repo.git" onChange={(e) => setUrl(e.target.value)} />
       </label>
       <div className="bot-grid">
-        <label>Üst klasör
+        <label>Parent folder
           <input className="mono" value={parent} onChange={(e) => setParent(e.target.value)} />
         </label>
-        <label>Klasör adı
-          <input className="mono" value={folder} placeholder={guess || "depo"} onChange={(e) => setFolder(e.target.value)} />
+        <label>Folder name
+          <input className="mono" value={folder} placeholder={guess || "repo"} onChange={(e) => setFolder(e.target.value)} />
         </label>
       </div>
       {err && <div className="err">{err}</div>}
       <div className="row">
         <span className="grow" />
-        <button className="btn primary" disabled={busy || !url.trim() || !parent.trim()}>{busy ? "Klonlanıyor…" : "Klonla"}</button>
+        <button className="btn primary" disabled={busy || !url.trim() || !parent.trim()}>{busy ? "Cloning…" : "Clone"}</button>
       </div>
     </form>
   );
@@ -301,12 +301,12 @@ function CreateStep({ onDone }: { onDone: (p: Project) => void }) {
   };
   return (
     <form className="col" onSubmit={submit}>
-      <p className="muted tiny">Adını verin; ADE klasörü oluşturur, <span className="mono">git init</span> yapar ve README ile ilk commit'i atar.</p>
+      <p className="muted tiny">Give it a name; ADE creates the folder, runs <span className="mono">git init</span> and makes the first commit with a README.</p>
       <div className="bot-grid">
-        <label>Ad
-          <input autoFocus value={name} placeholder="projem" onChange={(e) => setName(e.target.value)} />
+        <label>Name
+          <input autoFocus value={name} placeholder="my-project" onChange={(e) => setName(e.target.value)} />
         </label>
-        <label>Konum
+        <label>Location
           <input className="mono" value={parent} onChange={(e) => setParent(e.target.value)} />
         </label>
       </div>
@@ -314,7 +314,7 @@ function CreateStep({ onDone }: { onDone: (p: Project) => void }) {
       {err && <div className="err">{err}</div>}
       <div className="row">
         <span className="grow" />
-        <button className="btn primary" disabled={busy || !name.trim() || !parent.trim()}>{busy ? "Oluşturuluyor…" : "Proje oluştur"}</button>
+        <button className="btn primary" disabled={busy || !name.trim() || !parent.trim()}>{busy ? "Creating…" : "Create project"}</button>
       </div>
     </form>
   );
@@ -361,36 +361,36 @@ export function ProjectSettingsDialog({ projectId, inline }: { projectId: string
     <div className={inline ? "set-card" : "modal"}>
       {!inline && (
         <div className="modal-head">
-          <h2>Proje ayarları</h2>
+          <h2>Project settings</h2>
           <span className="grow" />
-          <button className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+          <button className="ibtn" onClick={() => s.setDialog(null)} title="Close (Esc)"><Icon name="x" size={15} /></button>
         </div>
       )}
       <div className="muted mono tiny ellipsis" title={p.repo_url}>{homeDir(p.repo_url)}</div>
-      <label>Ad <input value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <div className="bot-grid">
-        <label>Ana branch <input className="mono" value={branch} onChange={(e) => setBranch(e.target.value)} /></label>
-        <label>Test komutu <input className="mono" value={test} placeholder="örn. npm test" onChange={(e) => setTest(e.target.value)} /></label>
+        <label>Main branch <input className="mono" value={branch} onChange={(e) => setBranch(e.target.value)} /></label>
+        <label>Test command <input className="mono" value={test} placeholder="e.g. npm test" onChange={(e) => setTest(e.target.value)} /></label>
       </div>
-      <div className="muted tiny">Yeni workspace'ler ana branch'ten açılır; birleştirme de ona yapılır.</div>
+      <div className="muted tiny">New workspaces start from the main branch and are merged back into it.</div>
       {err && <div className="err">{err}</div>}
       <div className="row">
         <span className="grow" />
-        {saved && <span className="muted tiny">Kaydedildi</span>}
-        {!inline && <button className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>}
-        <button className="btn primary" disabled={busy || !name.trim() || !branch.trim()} onClick={save}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
+        {saved && <span className="muted tiny">Saved</span>}
+        {!inline && <button className="btn ghost" onClick={() => s.setDialog(null)}>Cancel</button>}
+        <button className="btn primary" disabled={busy || !name.trim() || !branch.trim()} onClick={save}>{busy ? "Saving…" : "Save"}</button>
       </div>
       <div className="danger-zone">
         <div className="grow">
-          <b>Projeyi ADE'den kaldır</b>
+          <b>Remove project from ADE</b>
           <div className="muted tiny">
-            Klasör{worktrees ? `, ${worktrees} worktree` : ""} ve branch'ler diskte kalır; ADE yalnızca unutur.
-            {bots.length > 0 && <> Önce bu projedeki botları silin: {bots.map((b) => b.name).join(", ")}.</>}
+            The folder{worktrees ? `, ${worktrees} worktree${worktrees === 1 ? "" : "s"}` : ""} and branches stay on disk; ADE only forgets the project.
+          {bots.length > 0 && <> Delete this project's bots first: {bots.map((b) => b.name).join(", ")}.</>}
           </div>
         </div>
         {confirm
-          ? <button className="btn sm danger" onClick={remove}>Evet, kaldır</button>
-          : <button className="btn sm" disabled={bots.length > 0} onClick={() => setConfirm(true)}>Kaldır…</button>}
+          ? <button className="btn sm danger" onClick={remove}>Yes, remove</button>
+          : <button className="btn sm" disabled={bots.length > 0} onClick={() => setConfirm(true)}>Remove…</button>}
       </div>
     </div>
   );
@@ -410,18 +410,18 @@ export function RenameWorkspaceDialog({ workspaceId }: { workspaceId: string }) 
   return (
     <form className="modal" onSubmit={save}>
       <div className="modal-head">
-        <h2>Workspace ayrıntıları</h2>
+        <h2>Workspace details</h2>
         <span className="grow" />
-        <button type="button" className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        <button type="button" className="ibtn" onClick={() => s.setDialog(null)} title="Close (Esc)"><Icon name="x" size={15} /></button>
       </div>
-      <label>Ad <input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-      <div className="muted tiny">Branch: <span className="mono">{w.branch}</span> · Klasör: <span className="mono">{homeDir(w.path)}</span></div>
-      <div className="muted tiny">Ad yalnızca ADE'de görünür; branch adı değişmez.</div>
+      <label>Name <input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+      <div className="muted tiny">Branch: <span className="mono">{w.branch}</span> · Folder: <span className="mono">{homeDir(w.path)}</span></div>
+      <div className="muted tiny">The name is only shown in ADE; the branch name does not change.</div>
       {err && <div className="err">{err}</div>}
       <div className="row">
         <span className="grow" />
-        <button type="button" className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>
-        <button className="btn primary" disabled={!name.trim()}>Kaydet</button>
+        <button type="button" className="btn ghost" onClick={() => s.setDialog(null)}>Cancel</button>
+        <button className="btn primary" disabled={!name.trim()}>Save</button>
       </div>
     </form>
   );
@@ -451,29 +451,29 @@ export function EditBotDialog({ botId }: { botId: string }) {
   return (
     <div className="modal bot-modal">
       <div className="modal-head">
-        <h2>Botu düzenle</h2>
+        <h2>Edit bot</h2>
         <span className="grow" />
-        <button className="ibtn" onClick={() => s.setDialog(null)} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        <button className="ibtn" onClick={() => s.setDialog(null)} title="Close (Esc)"><Icon name="x" size={15} /></button>
       </div>
       <div className="bot-top">
         <div className="bot-avatar">{(name.trim()[0] ?? "?").toUpperCase()}</div>
-        <label className="grow">Ad <input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="grow">Name <input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
       </div>
-      <label>Kimlik <textarea rows={4} value={identity} maxLength={4000} onChange={(e) => setIdentity(e.target.value)} /></label>
+      <label>Identity <textarea rows={4} value={identity} maxLength={4000} onChange={(e) => setIdentity(e.target.value)} /></label>
       <div className="bot-grid">
-        <label>Ajan
+        <label>Agent
           <select value={agent} onChange={(e) => setAgent(e.target.value)}>
-            {installed.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? "" : " (kurulu değil)"}</option>)}
+            {installed.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? "" : " (not installed)"}</option>)}
           </select>
         </label>
-        <label>Proje <input disabled value={project ? project.name : "Yok (bağımsız)"} /></label>
+        <label>Project <input disabled value={project ? project.name : "None (standalone)"} /></label>
       </div>
-      <div className="muted tiny">Kimlik değişikliği yeni sohbetlerde geçerli olur. Projeyi değiştirmek için bu projeye bağlı yeni bir bot açın.</div>
+      <div className="muted tiny">Identity changes apply to new chats. To change the project, create a new bot linked to that project.</div>
       {err && <div className="err">{err}</div>}
       <div className="row">
         <span className="grow" />
-        <button className="btn ghost" onClick={() => s.setDialog(null)}>Vazgeç</button>
-        <button className="btn primary" disabled={!name.trim() || !agent} onClick={save}>Kaydet</button>
+        <button className="btn ghost" onClick={() => s.setDialog(null)}>Cancel</button>
+        <button className="btn primary" disabled={!name.trim() || !agent} onClick={save}>Save</button>
       </div>
     </div>
   );
@@ -488,10 +488,10 @@ export function ManageProjectsDialog() {
   return (
     <div className="modal">
       <div className="modal-head">
-        <h2>Projeler</h2>
+        <h2>Projects</h2>
         <span className="grow" />
-        <button className="btn sm" onClick={() => s.setDialog({ kind: "addProject", then: pendingBot ? "newBot" : undefined })}><Icon name="plus" size={12} /> Proje ekle</button>
-        <button className="ibtn" onClick={back} title="Kapat (Esc)"><Icon name="x" size={15} /></button>
+        <button className="btn sm" onClick={() => s.setDialog({ kind: "addProject", then: pendingBot ? "newBot" : undefined })}><Icon name="plus" size={12} /> Add project</button>
+        <button className="ibtn" onClick={back} title="Close (Esc)"><Icon name="x" size={15} /></button>
       </div>
       <div className="proj-list">
         {projects.map((p) => {
@@ -501,25 +501,25 @@ export function ManageProjectsDialog() {
             <div key={p.id} className="proj-row">
               <Icon name="folder" size={14} className="muted" />
               <div className="grow">
-                <div><b>{p.name}</b> <span className="muted tiny">· {p.default_branch} · {ws} workspace{bots ? ` · ${bots} bot` : ""}</span></div>
+                <div><b>{p.name}</b> <span className="muted tiny">· {p.default_branch} · {ws} workspace{ws === 1 ? "" : "s"}{bots ? ` · ${bots} bot${bots === 1 ? "" : "s"}` : ""}</span></div>
                 <div className="muted mono tiny ellipsis">{homeDir(p.repo_url)}</div>
               </div>
-              <button className="link tiny" onClick={() => s.setDialog({ kind: "projectSettings", projectId: p.id })}>Ayarlar</button>
+              <button className="link tiny" onClick={() => s.setDialog({ kind: "projectSettings", projectId: p.id })}>Settings</button>
               {confirm === p.id ? (
                 <button className="btn sm danger" onClick={async () => {
                   setErr(null);
                   try { await api.removeProject(p.id); await s.reloadProjects(); setConfirm(null); } catch (e) { setErr(String(e)); }
-                }}>Evet, ADE'den kaldır</button>
+                }}>Yes, remove from ADE</button>
               ) : (
-                <button className="link tiny" onClick={() => setConfirm(p.id)}>Kaldır</button>
+                <button className="link tiny" onClick={() => setConfirm(p.id)}>Remove</button>
               )}
             </div>
           );
         })}
       </div>
-      <p className="muted tiny">Kaldırmak projeyi yalnızca ADE'den çıkarır; klasör ve branch'ler diskte kalır.</p>
+      <p className="muted tiny">Removing only takes the project out of ADE; the folder and branches stay on disk.</p>
       {err && <div className="err">{err}</div>}
-      <div className="row"><span className="grow" /><button className="btn ghost" onClick={back}>{pendingBot ? "Bota dön" : "Kapat"}</button></div>
+      <div className="row"><span className="grow" /><button className="btn ghost" onClick={back}>{pendingBot ? "Back to bot" : "Close"}</button></div>
     </div>
   );
 }

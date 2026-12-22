@@ -85,16 +85,16 @@ fn http() -> reqwest::Client {
 }
 
 async fn json_of(r: reqwest::RequestBuilder, what: &str) -> anyhow::Result<Value> {
-    let resp = r.send().await.with_context(|| format!("{what} sunucusuna ulaşılamadı"))?;
+    let resp = r.send().await.with_context(|| format!("could not reach the {what} server"))?;
     let st = resp.status();
     if st == reqwest::StatusCode::UNAUTHORIZED || st == reqwest::StatusCode::FORBIDDEN {
-        bail!("{what} isteği reddetti ({st}); sunucudaki erişim anahtarını kontrol edin");
+        bail!("{what} rejected the request ({st}); check the access token on the server");
     }
     if st == reqwest::StatusCode::NOT_FOUND {
-        bail!("{what}: bulunamadı ({st}); özel bir depo için sunucuda erişim anahtarı tanımlanmalı");
+        bail!("{what}: not found ({st}); a private repository needs an access token set on the server");
     }
     if !st.is_success() {
-        bail!("{what} hata döndürdü: {st}");
+        bail!("{what} returned an error: {st}");
     }
     Ok(resp.json().await?)
 }
@@ -201,7 +201,7 @@ async fn fetch(t: &Tracker, q: &str) -> anyhow::Result<Vec<Issue>> {
     let c = http();
     match t {
         Tracker::None => bail!(
-            "Bu proje için issue kaynağı yok: depo GitHub/GitLab'da değil. Yönetici, proje ayarlarından Jira veya Linear bağlayabilir."
+            "This project has no issue source: the repository is not on GitHub/GitLab. An administrator can connect Jira or Linear in the project settings."
         ),
         Tracker::GitHub { api, repo, .. } => {
             let req = if q.is_empty() {
@@ -227,8 +227,8 @@ async fn fetch(t: &Tracker, q: &str) -> anyhow::Result<Vec<Issue>> {
             Ok(map_gitlab(&json_of(req, "GitLab").await?))
         }
         Tracker::Jira { key } => {
-            let base = env("ADE_JIRA_URL").context("Jira bağlı değil: sunucuda ADE_JIRA_URL tanımlı değil")?;
-            let token = env("ADE_JIRA_TOKEN").context("Jira bağlı değil: sunucuda ADE_JIRA_TOKEN tanımlı değil")?;
+            let base = env("ADE_JIRA_URL").context("Jira is not connected: ADE_JIRA_URL is not set on the server")?;
+            let token = env("ADE_JIRA_TOKEN").context("Jira is not connected: ADE_JIRA_TOKEN is not set on the server")?;
             let mut jql = format!("project = \"{key}\" AND statusCategory != Done");
             if !q.is_empty() {
                 jql.push_str(&format!(" AND text ~ \"{}\"", q.replace(['"', '\\'], " ")));
@@ -244,7 +244,7 @@ async fn fetch(t: &Tracker, q: &str) -> anyhow::Result<Vec<Issue>> {
             Ok(map_jira(&json_of(req, "Jira").await?, &base))
         }
         Tracker::Linear { team } => {
-            let key = env("ADE_LINEAR_API_KEY").context("Linear bağlı değil: sunucuda ADE_LINEAR_API_KEY tanımlı değil")?;
+            let key = env("ADE_LINEAR_API_KEY").context("Linear is not connected: ADE_LINEAR_API_KEY is not set on the server")?;
             let mut filter = json!({"team": {"key": {"eq": team}}, "state": {"type": {"nin": ["completed", "canceled"]}}});
             if !q.is_empty() {
                 filter["title"] = json!({"containsIgnoreCase": q});
@@ -295,11 +295,11 @@ mod tests {
 
     #[test]
     fn maps_payloads() {
-        let gh = json!([{"number": 7, "title": "Login bozuk", "body": "adım", "html_url": "u", "labels": [{"name": "bug"}], "assignee": {"login": "ayse"}},
+        let gh = json!([{"number": 7, "title": "Login broken", "body": "step", "html_url": "u", "labels": [{"name": "bug"}], "assignee": {"login": "alice"}},
                         {"number": 8, "title": "PR", "pull_request": {}}]);
         let v = map_github(&gh);
         assert_eq!(v.len(), 1);
-        assert_eq!((v[0].key.as_str(), v[0].labels[0].as_str(), v[0].assignee.as_deref()), ("#7", "bug", Some("ayse")));
+        assert_eq!((v[0].key.as_str(), v[0].labels[0].as_str(), v[0].assignee.as_deref()), ("#7", "bug", Some("alice")));
         let jira = json!({"issues": [{"key": "ABC-1", "fields": {"summary": "S", "description": null, "labels": ["x"], "assignee": null}}]});
         let v = map_jira(&jira, "https://jira.corp/");
         assert_eq!((v[0].url.as_str(), v[0].body.as_str()), ("https://jira.corp/browse/ABC-1", ""));

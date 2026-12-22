@@ -1,5 +1,5 @@
 # ADE on k3s: control plane + in-house code model (vLLM on a Volcano/HAMi vGPU slice).
-# Apply:  sed "s#__IMAGE__#127.0.0.1:5000/ade/ade-server:<tag>#" deploy/k8s/ade.yaml | kubectl apply -f -
+# Apply:  sed "s#__IMAGE__#127.0.0.1:5000/ade/ade-server:<tag>#; s#__NODE__#<node-name>#" deploy/k8s/ade.yaml | kubectl apply -f -
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -21,7 +21,7 @@ data:
 
     [[models]]
     id = "qwen3-32b"
-    display_name = "Qwen3 32B (kurum içi, H200)"
+    display_name = "Qwen3 32B (in-house, H200)"
     provider = "openai_compat"
     model = "qwen3-32b"
     base_url = "http://ade-llm.ade.svc.cluster.local:8000/v1"

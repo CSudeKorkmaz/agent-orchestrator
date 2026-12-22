@@ -25,9 +25,9 @@ export function pairRows(rows: Row[]): Pair[] {
 export function SplitToggle() {
   const split = useSettings().diffSplit;
   return (
-    <div className="seg mini" title="Fark görünümü">
-      <button className={!split ? "on" : ""} onClick={() => updateSettings({ diffSplit: false })}>Alt alta</button>
-      <button className={split ? "on" : ""} onClick={() => updateSettings({ diffSplit: true })}>Yan yana</button>
+    <div className="seg mini" title="Diff view">
+      <button className={!split ? "on" : ""} onClick={() => updateSettings({ diffSplit: false })}>Unified</button>
+      <button className={split ? "on" : ""} onClick={() => updateSettings({ diffSplit: true })}>Split</button>
     </div>
   );
 }
@@ -94,18 +94,18 @@ export default function PlainDiff({ workspaceId, src, onOpenFile }: { workspaceI
       <div className="pane-head">
         <Icon name={src.kind === "commit" ? "commit" : "diff"} size={12} />
         <span className="mono ellipsis">{src.kind === "commit" ? src.sha.slice(0, 8) : src.path}</span>
-        <span className="muted tiny nowrap">{src.kind === "commit" ? `${files.length} dosya` : src.staged ? "hazırlanmış" : "çalışma ağacı"}</span>
+        <span className="muted tiny nowrap">{src.kind === "commit" ? `${files.length} file${files.length === 1 ? "" : "s"}` : src.staged ? "staged" : "working tree"}</span>
         <span className="grow" />
         <SplitToggle />
-        {src.kind === "file" && onOpenFile && <button className="link tiny" onClick={() => onOpenFile(src.path)}>Dosyayı aç</button>}
+        {src.kind === "file" && onOpenFile && <button className="link tiny" onClick={() => onOpenFile(src.path)}>Open file</button>}
       </div>
       <div className="dv-body">
         {err && <div className="err">{err}</div>}
-        {d && files.length === 0 && <div className="empty sm">Gösterilecek fark yok.</div>}
+        {d && files.length === 0 && <div className="empty sm">No diff to show.</div>}
         {files.map((f) => (
           <section key={f.path} className="dv-filesec">
             {src.kind === "commit" && <header className="dv-fhead"><span className="mono">{f.path}</span></header>}
-            {f.binary ? <div className="muted pad tiny">İkili dosya — içerik gösterilmiyor.</div> : <Table rows={f.rows} split={split} />}
+            {f.binary ? <div className="muted pad tiny">Binary file — content not shown.</div> : <Table rows={f.rows} split={split} />}
           </section>
         ))}
       </div>

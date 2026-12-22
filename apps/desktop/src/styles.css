@@ -32,9 +32,9 @@ input, select, textarea {
   background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; transition: border-color .15s;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-/* açılır listeler sistem tarafından beyaz zeminle çizilir; inherit edilen beyaz yazı okunmaz */
+/* the system draws dropdown lists on a white background; inherited white text is unreadable there */
 select option { color: #17181c; background: #ffffff; }
-/* yerel (GTK) select görünümü arka planı beyaz çiziyor; görünümü kapatıp temanın renklerini kullan */
+/* the native (GTK) select paints a white background; turn that off and use the theme colours */
 select, select.model-select, select.mini-select {
   -webkit-appearance: none; appearance: none;
   background-color: var(--panel-2); color: var(--text); border-color: var(--line-2);
@@ -524,7 +524,7 @@ textarea { resize: none; width: 100%; }
 }
 [data-theme="light"] .btn.primary { color: #fff; }
 [data-theme="light"] .btn.primary:hover:not(:disabled) { background: #000; }
-/* light theme: açık zemin üzerinde okunmayan açık renkli yazıları koyulaştır */
+/* light theme: darken light text that is unreadable on a light background */
 [data-theme="light"] .err,
 [data-theme="light"] .menu-item.danger,
 [data-theme="light"] .bcol.bad .bcol-head { color: #b3262b; }
@@ -820,7 +820,7 @@ textarea { resize: none; width: 100%; }
 .modal-back { z-index: 70; }
 .set-card .bot-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
 
-/* ── kapatma soruları, düzenleyici, bölünmüş terminal, kaynak denetimi ── */
+/* ── close prompts, editor, split terminal, source control ── */
 .loss-box { display: flex; flex-direction: column; gap: 8px; padding: 8px 9px; }
 .loss-text { display: flex; gap: 7px; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
 .loss-text .icon-svg { color: var(--bad); flex-shrink: 0; margin-top: 2px; }
@@ -871,6 +871,6 @@ textarea { resize: none; width: 100%; }
 .search-opts { gap: 6px; padding: 8px 10px; }
 .tree-row.hit { padding-left: 26px; gap: 8px; }
 .tree-row.edit input { flex: 1; min-width: 0; padding: 2px 6px; font-size: 12.5px; }
-/* Gizli terminal ölçülebilir kalmalı: display:none iken çizilen harflerin genişliği 0 ölçülüp aralıklı görünüyordu. */
+/* A hidden terminal must stay measurable: under display:none glyph widths were measured as 0 and text looked spaced out. */
 .wsv-panes { position: relative; }
 .pane-shell[hidden], .pane-agent[hidden] { display: flex !important; visibility: hidden; position: absolute; inset: 0; pointer-events: none; }

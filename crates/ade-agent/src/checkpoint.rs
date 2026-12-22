@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 pub async fn git(root: &Path, args: &[&str], index: Option<&Path>) -> anyhow::Result<String> {
     let mut cmd = tokio::process::Command::new("git");
-    // Paths as they are, not escaped ("çalışma.txt", not "\303\247…").
+    // Paths as they are, not escaped ("café.txt", not "caf\303\251.txt").
     cmd.args(["-c", "core.quotepath=off"])
         .args(args)
         .current_dir(root)
@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(changed.get("a.txt"), Some(&vec![1, 2]));
         assert_eq!(hunk_new_range("-3,0 +4,2 @@ fn x"), Some((4, 2)));
         assert_eq!(hunk_new_range("-3 +7 @@"), Some((7, 1)));
-        let c = commit_all(r, "msg", "ayse").await.unwrap();
+        let c = commit_all(r, "msg", "alice").await.unwrap();
         let (_, d2, f2) = diff_against(r, &format!("{c}~1")).await.unwrap();
         assert!(d2.contains("+human") && f2.iter().any(|f| f.path == "a.txt"));
         let rd = tempfile::tempdir().unwrap();
@@ -272,7 +272,7 @@ mod tests {
         assert_eq!(pushed.trim(), c);
         assert!(list_files(r).await.unwrap().contains(&"a.txt".to_string()));
         assert_eq!(c.len(), 40);
-        assert!(commit_all(r, "again", "ayse").await.is_err());
+        assert!(commit_all(r, "again", "alice").await.is_err());
     }
 
     #[tokio::test]

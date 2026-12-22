@@ -54,7 +54,7 @@ export default function RaceView({ raceId }: { raceId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [raceId, sig]);
 
-  if (!race) return <div className="empty">Yarış bulunamadı.</div>;
+  if (!race) return <div className="empty">Race not found.</div>;
   // A run missing from the list belonged to a workspace that was deleted.
   const allDone = runs.every((r) => !r || TERMINAL.includes(r.status) || r.status === "idle");
   const losers = race.entries.filter((e) => e.runId !== race.winner && s.workspaceById(e.workspaceId));
@@ -64,7 +64,7 @@ export default function RaceView({ raceId }: { raceId: string }) {
     try {
       for (const e of losers) await api.deleteWorkspace(e.workspaceId, true);
       await s.reloadProjects();
-      setMsg(`${losers.length} workspace silindi; kazanan workspace duruyor.`);
+      setMsg(`${losers.length} workspace${losers.length === 1 ? "" : "s"} deleted; the winning workspace is kept.`);
     } catch (x) {
       setMsg(String(x));
     }
@@ -74,10 +74,10 @@ export default function RaceView({ raceId }: { raceId: string }) {
     <div className="page race">
       <div className="page-head">
         <div>
-          <h1><Icon name="race" size={18} /> Yarış</h1>
+          <h1><Icon name="race" size={18} /> Race</h1>
           <div className="muted race-prompt">{race.prompt}</div>
         </div>
-        {!allDone && <span className="muted tiny"><span className="spin sm" /> Ajanlar çalışıyor…</span>}
+        {!allDone && <span className="muted tiny"><span className="spin sm" /> Agents are working…</span>}
       </div>
 
       <div className="race-grid" style={{ gridTemplateColumns: `repeat(${race.entries.length}, minmax(220px, 1fr))` }}>
@@ -93,28 +93,28 @@ export default function RaceView({ raceId }: { raceId: string }) {
               <div className="rc-head">
                 <Icon name={m?.external ? "globe" : "lock"} size={13} className="muted" />
                 <strong className="grow ellipsis">{modelName(s, e.model)}</strong>
-                {winner && <span className="chip win-chip"><Icon name="trophy" size={12} /> Kazanan</span>}
+                {winner && <span className="chip win-chip"><Icon name="trophy" size={12} /> Winner</span>}
               </div>
               {r && <span className={`pill st-${r.status}`}><StatusDot status={r.status} size={8} /> {STATUS_TR[r.status]}</span>}
               <div className="rc-stats">
-                <div><span className="muted tiny">Süre</span><b>{secs ? `${secs} sn` : "—"}</b></div>
-                <div><span className="muted tiny">Adım</span><b>{x?.steps ?? "—"}</b></div>
-                <div><span className="muted tiny">Token</span><b>{x ? fmtTokens(x.tokensIn + x.tokensOut) : "—"}</b></div>
-                <div><span className="muted tiny">Testler</span><b className={x?.tests === "passed" ? "add" : x?.tests === "failed" ? "del" : ""}>
-                  {x?.tests === "passed" ? "Geçti" : x?.tests === "failed" ? "Kaldı" : "—"}</b></div>
-                <div><span className="muted tiny">Değişiklik</span><b>{x ? <>{x.files} dosya <span className="add">+{x.adds}</span> <span className="del">−{x.dels}</span></> : "—"}</b></div>
+                <div><span className="muted tiny">Duration</span><b>{secs ? `${secs}s` : "—"}</b></div>
+                <div><span className="muted tiny">Steps</span><b>{x?.steps ?? "—"}</b></div>
+                <div><span className="muted tiny">Tokens</span><b>{x ? fmtTokens(x.tokensIn + x.tokensOut) : "—"}</b></div>
+                <div><span className="muted tiny">Tests</span><b className={x?.tests === "passed" ? "add" : x?.tests === "failed" ? "del" : ""}>
+                  {x?.tests === "passed" ? "Passed" : x?.tests === "failed" ? "Failed" : "—"}</b></div>
+                <div><span className="muted tiny">Changes</span><b>{x ? <>{x.files} file{x.files === 1 ? "" : "s"} <span className="add">+{x.adds}</span> <span className="del">−{x.dels}</span></> : "—"}</b></div>
               </div>
               {x?.answer && <div className="rc-answer">{x.answer}</div>}
               <div className="rc-actions">
-                <button className="btn ghost sm" onClick={() => s.open({ kind: "run", runId: e.runId })}><Icon name="comment" size={12} /> Sohbet</button>
-                <button className="btn ghost sm" disabled={gone} onClick={() => s.open({ kind: "diff", workspaceId: e.workspaceId })}><Icon name="diff" size={12} /> Farklar</button>
+                <button className="btn ghost sm" onClick={() => s.open({ kind: "run", runId: e.runId })}><Icon name="comment" size={12} /> Chat</button>
+                <button className="btn ghost sm" disabled={gone} onClick={() => s.open({ kind: "diff", workspaceId: e.workspaceId })}><Icon name="diff" size={12} /> Changes</button>
                 {allDone && !winner && !gone && (
                   <button className="btn sm" onClick={() => s.setRaces((rs) => rs.map((y) => (y.id === race.id ? { ...y, winner: e.runId } : y)))}>
-                    <Icon name="trophy" size={12} /> Seç
+                    <Icon name="trophy" size={12} /> Pick
                   </button>
                 )}
               </div>
-              {gone && <div className="muted tiny">Workspace silindi.</div>}
+              {gone && <div className="muted tiny">Workspace deleted.</div>}
             </div>
           );
         })}
@@ -123,12 +123,12 @@ export default function RaceView({ raceId }: { raceId: string }) {
       {race.winner && losers.length > 0 && (
         <div className="card race-clean">
           <div className="grow">
-            <div className="card-title">Diğer denemeleri temizle</div>
-            <div className="muted tiny">Kazanmayan {losers.length} workspace ve branch'leri, commit edilmemiş değişiklikleriyle birlikte kalıcı olarak silinir. Kazananı inceleyip commit/push edebilirsiniz.</div>
+            <div className="card-title">Clean up the other attempts</div>
+            <div className="muted tiny">The {losers.length} losing workspace(s) and their branches are permanently deleted, including uncommitted changes. You can review the winner and commit/push it.</div>
           </div>
           {confirm
-            ? <button className="btn danger sm" onClick={cleanup}>Emin misiniz? Sil</button>
-            : <button className="btn ghost danger sm" onClick={() => setConfirm(true)}><Icon name="trash" size={12} /> Sil</button>}
+            ? <button className="btn danger sm" onClick={cleanup}>Are you sure? Delete</button>
+            : <button className="btn ghost danger sm" onClick={() => setConfirm(true)}><Icon name="trash" size={12} /> Delete</button>}
         </div>
       )}
       {msg && <div className="okmsg">{msg}</div>}

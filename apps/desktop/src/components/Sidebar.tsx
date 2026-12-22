@@ -38,24 +38,24 @@ export default function Sidebar({ onSearch, onLogout }: { onSearch: () => void; 
 
       {s.local ? (
         <button className="btn primary sb-newtask" onClick={() => s.setDialog({ kind: "newBot" })}>
-          <Icon name="bot" size={14} /> <span className="grow">Yeni bot</span> <kbd>Ctrl B</kbd>
+          <Icon name="bot" size={14} /> <span className="grow">New bot</span> <kbd>Ctrl B</kbd>
         </button>
       ) : (
         <button className="btn primary sb-newtask" onClick={() => s.setDialog({ kind: "newTask" })}>
-          <Icon name="plus" size={14} /> <span className="grow">Yeni görev</span> <kbd>Ctrl N</kbd>
+          <Icon name="plus" size={14} /> <span className="grow">New task</span> <kbd>Ctrl N</kbd>
         </button>
       )}
       {!s.local && <nav className="sb-nav">
         <button className="sb-item" onClick={onSearch}>
-          <Icon name="search" /> <span className="grow">Ara</span> <kbd>Ctrl K</kbd>
+          <Icon name="search" /> <span className="grow">Search</span> <kbd>Ctrl K</kbd>
         </button>
         <button className={`sb-item ${s.active === "tasks" ? "on" : ""}`} onClick={() => s.open({ kind: "tasks" })}>
-          <Icon name="tasks" /> <span className="grow">Görevler</span>
-          {waiting > 0 && <span className="badge warn" title="Onay bekleyen">{waiting}</span>}
+          <Icon name="tasks" /> <span className="grow">Tasks</span>
+          {waiting > 0 && <span className="badge warn" title="Waiting for approval">{waiting}</span>}
         </button>
         {s.user.is_admin && (
           <button className={`sb-item ${s.active === "admin" ? "on" : ""}`} onClick={() => s.open({ kind: "admin" })}>
-            <Icon name="settings" /> <span className="grow">Yönetim</span>
+            <Icon name="settings" /> <span className="grow">Administration</span>
           </button>
         )}
       </nav>}
@@ -63,19 +63,19 @@ export default function Sidebar({ onSearch, onLogout }: { onSearch: () => void; 
       {s.local && <Bots />}
 
       <div className="sb-section">
-        <span>Projeler</span>
+        <span>Projects</span>
         <span className="grow" />
         {s.projects.length > 1 && (() => {
           const anyOpen = s.projects.some((p) => !collapsed[p.id]);
           return (
-            <button className="ibtn" title={anyOpen ? "Tüm projeleri daralt" : "Tüm projeleri genişlet"}
+            <button className="ibtn" title={anyOpen ? "Collapse all projects" : "Expand all projects"}
               onClick={() => setCollapsed(anyOpen ? Object.fromEntries(s.projects.map((p) => [p.id, true])) : {})}>
               <Icon name={anyOpen ? "chevronDown" : "chevronRight"} size={13} />
             </button>
           );
         })()}
         {s.user.is_admin && (
-          <button className="ibtn" title={s.local ? "Proje ekle" : "Depo ekle"} onClick={() => s.setDialog(s.local ? { kind: "addProject" } : { kind: "addRepo" })}>
+          <button className="ibtn" title={s.local ? "Add project" : "Add repository"} onClick={() => s.setDialog(s.local ? { kind: "addProject" } : { kind: "addRepo" })}>
             <Icon name="plus" size={14} />
           </button>
         )}
@@ -84,8 +84,8 @@ export default function Sidebar({ onSearch, onLogout }: { onSearch: () => void; 
       <div className="sb-tree">
         {s.projects.length === 0 && (
           <div className="sb-empty">
-            Henüz proje yok.
-            {s.user.is_admin ? <> <button className="link" onClick={() => s.setDialog({ kind: "addRepo" })}>Depo ekleyin</button>.</> : " Yöneticinizden proje eklemesini isteyin."}
+            No projects yet.
+            {s.user.is_admin ? <> <button className="link" onClick={() => s.setDialog({ kind: "addRepo" })}>Add a repository</button>.</> : " Ask your administrator to add one."}
           </div>
         )}
         {s.projects.filter((p) => !s.botProjectIds.has(p.id)).map((p) => (
@@ -105,9 +105,9 @@ export default function Sidebar({ onSearch, onLogout }: { onSearch: () => void; 
           <div className="avatar">{s.user.name.slice(0, 1).toUpperCase()}</div>
           <div className="grow">
             <div>{s.user.name}</div>
-            <div className="muted tiny">{s.user.is_admin ? "Yönetici" : "Geliştirici"}</div>
+            <div className="muted tiny">{s.user.is_admin ? "Administrator" : "Developer"}</div>
           </div>
-          <button className="ibtn" title="Çıkış yap" onClick={onLogout}><Icon name="logout" size={15} /></button>
+          <button className="ibtn" title="Sign out" onClick={onLogout}><Icon name="logout" size={15} /></button>
         </div>
       )}
     </aside>
@@ -134,34 +134,34 @@ function ProjectNode({ project: p, collapsed, toggle, creating, setCreating }: {
         const main = ws.find((w) => w.path === p.repo_url) ?? ws[0];
         if (collapsed) toggle();
         if (main) { s.open({ kind: "workspace", workspaceId: main.id }); if (getSettings().autoSidebar) s.setRightPanel(true); } else toggle();
-      }} title={s.local ? "Projeyi aç" : undefined}>
-        <span className="chev" onClick={(e) => { e.stopPropagation(); toggle(); }} title={collapsed ? "Genişlet" : "Daralt"}>
+      }} title={s.local ? "Open project" : undefined}>
+        <span className="chev" onClick={(e) => { e.stopPropagation(); toggle(); }} title={collapsed ? "Expand" : "Collapse"}>
           <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={13} className="muted" />
         </span>
         <Icon name="folder" size={14} className="muted" />
         <span className="grow ellipsis">{p.name}</span>
         {s.local && collapsed && [...new Set(ws.map((w) => agentFor(w.id, s.agentTerms[w.id]?.alive ? s.agentTerms[w.id].agent : null)))].slice(0, 2).map((a) => <AgentBadge key={a} agent={a} />)}
-        {!p.allow_external_llm && <span title="Bu projede yalnızca kurum içi modeller kullanılabilir"><Icon name="lock" size={12} className="muted" /></span>}
+        {!p.allow_external_llm && <span title="Only in-house models can be used in this project"><Icon name="lock" size={12} className="muted" /></span>}
         {s.local && (
-          <button className="ibtn soft" title="Proje işlemleri" onClick={(e) => { e.stopPropagation(); setMenu(!menu); setErr(null); }}>
+          <button className="ibtn soft" title="Project actions" onClick={(e) => { e.stopPropagation(); setMenu(!menu); setErr(null); }}>
             <Icon name="dots" size={14} />
           </button>
         )}
-        <button className="ibtn soft" title="Yeni workspace (paralel ajan için ayrı çalışma kopyası)" onClick={(e) => { e.stopPropagation(); setCreating(true); }}>
+        <button className="ibtn soft" title="New workspace (a separate working copy for a parallel agent)" onClick={(e) => { e.stopPropagation(); setCreating(true); }}>
           <Icon name="plus" size={14} />
         </button>
       </div>
       {menu && (
         <div className="ws-menu" onMouseLeave={() => setMenu(false)}>
-          <button className="menu-item" onClick={() => { setMenu(false); setCreating(true); }}><Icon name="plus" size={13} /> Yeni workspace</button>
-          <button className="menu-item" onClick={() => { setMenu(false); s.setDialog({ kind: "newTask", projectId: p.id }); }}><Icon name="play" size={13} /> Yeni görev…</button>
+          <button className="menu-item" onClick={() => { setMenu(false); setCreating(true); }}><Icon name="plus" size={13} /> New workspace</button>
+          <button className="menu-item" onClick={() => { setMenu(false); s.setDialog({ kind: "newTask", projectId: p.id }); }}><Icon name="play" size={13} /> New task…</button>
           <div className="am-sep" />
-          <button className="menu-item" onClick={async () => { try { await api.reveal({ project_id: p.id }); setMenu(false); } catch (e) { setErr(String(e)); } }}><Icon name="folder" size={13} /> Klasörde aç</button>
+          <button className="menu-item" onClick={async () => { try { await api.reveal({ project_id: p.id }); setMenu(false); } catch (e) { setErr(String(e)); } }}><Icon name="folder" size={13} /> Open folder</button>
           <OpenInItems target={{ project_id: p.id }} onDone={() => setMenu(false)} onErr={setErr} />
-          <button className="menu-item" onClick={async () => setFlash(await copyText(p.repo_url) ? "Yol kopyalandı" : p.repo_url)}><Icon name="file" size={13} /> Yolu kopyala</button>
+          <button className="menu-item" onClick={async () => setFlash(await copyText(p.repo_url) ? "Path copied" : p.repo_url)}><Icon name="file" size={13} /> Copy path</button>
           <div className="am-sep" />
-          <button className="menu-item" onClick={() => { setMenu(false); s.setDialog({ kind: "projectSettings", projectId: p.id }); }}><Icon name="settings" size={13} /> Proje ayarları…</button>
-          <button className="menu-item danger" onClick={() => { setMenu(false); s.setDialog({ kind: "projectSettings", projectId: p.id }); }}><Icon name="trash" size={13} /> Projeyi ADE'den kaldır…</button>
+          <button className="menu-item" onClick={() => { setMenu(false); s.setDialog({ kind: "projectSettings", projectId: p.id }); }}><Icon name="settings" size={13} /> Project settings…</button>
+          <button className="menu-item danger" onClick={() => { setMenu(false); s.setDialog({ kind: "projectSettings", projectId: p.id }); }}><Icon name="trash" size={13} /> Remove project from ADE…</button>
           {flash && <div className="muted tiny menu-note">{flash}</div>}
           {err && <div className="err tiny">{err}</div>}
         </div>
@@ -171,14 +171,14 @@ function ProjectNode({ project: p, collapsed, toggle, creating, setCreating }: {
           {creating && <NewWorkspaceForm project={p} done={() => setCreating(false)} />}
           {ws.filter((w) => !s.bots.some((b) => b.workspace_id === w.id)).map((w) => <WorkspaceNode key={w.id} w={w} />)}
           {ws.length === 0 && !creating && s.local && (
-            <button className="sb-hint" onClick={() => setCreating(true)}>+ Yeni workspace (ayrı branch'te worktree)</button>
+            <button className="sb-hint" onClick={() => setCreating(true)}>+ New workspace (worktree on a separate branch)</button>
           )}
           {ws.length === 0 && !creating && !s.local && (
-            <button className="sb-hint" onClick={() => s.setDialog({ kind: "newTask", projectId: p.id })}>+ İlk görevi başlat</button>
+            <button className="sb-hint" onClick={() => s.setDialog({ kind: "newTask", projectId: p.id })}>+ Start the first task</button>
           )}
           {archived.length > 0 && (
             <button className="sb-hint" onClick={() => setShowArchived(!showArchived)}>
-              <Icon name={showArchived ? "chevronDown" : "chevronRight"} size={11} /> Arşiv ({archived.length})
+              <Icon name={showArchived ? "chevronDown" : "chevronRight"} size={11} /> Archive ({archived.length})
             </button>
           )}
           {showArchived && archived.map((w) => <ArchivedNode key={w.id} w={w} />)}
@@ -244,41 +244,41 @@ function WorkspaceNode({ w }: { w: Workspace }) {
         <StatusDot status={status} />
         <div className="grow">
           <div className="ellipsis ws-name">
-            {primary && <span title="Ana worktree: projenin kendi klasörü"><Icon name="home" size={11} className="muted" /></span>}
+            {primary && <span title="Main worktree: the project's own folder"><Icon name="home" size={11} className="muted" /></span>}
             <span className="ellipsis">{w.name}</span>
-            {primary && <span className="ws-badge" title="Ana worktree: projenin kendi klasörü">ana</span>}
+            {primary && <span className="ws-badge" title="Main worktree: the project's own folder">main</span>}
           </div>
           <div className="muted mono tiny ellipsis">
             <Icon name="branch" size={10} /> {w.branch}
             {s.local && status !== "none" && <span className="ws-agent"> · {STATUS_TR[status]}</span>}
           </div>
         </div>
-        {s.local && <AgentBadge agent={agentFor(w.id, term?.alive ? term.agent : null, lastAgent)} title={`Ajan: ${modelName(s, `cli:${agentFor(w.id, term?.alive ? term.agent : null, lastAgent)}`)}`} />}
-        <button className="ibtn soft" title="Workspace işlemleri" onClick={(e) => { e.stopPropagation(); setMenu(!menu); setConfirm(false); }}>
+        {s.local && <AgentBadge agent={agentFor(w.id, term?.alive ? term.agent : null, lastAgent)} title={`Agent: ${modelName(s, `cli:${agentFor(w.id, term?.alive ? term.agent : null, lastAgent)}`)}`} />}
+        <button className="ibtn soft" title="Workspace actions" onClick={(e) => { e.stopPropagation(); setMenu(!menu); setConfirm(false); }}>
           <Icon name="list" size={13} />
         </button>
       </div>
       {menu && (
         <div className="ws-menu" onMouseLeave={() => { setMenu(false); setConfirm(false); }}>
-          <button className="menu-item" onClick={() => { setMenu(false); s.open({ kind: "diff", workspaceId: w.id }); }}><Icon name="diff" size={13} /> Farkları incele</button>
-          {!s.local && <button className="menu-item" onClick={() => { setMenu(false); s.open({ kind: "new", workspaceId: w.id }); }}><Icon name="plus" size={13} /> Yeni görev</button>}
-          <button className="menu-item" onClick={() => { setMenu(false); s.setDialog({ kind: "renameWorkspace", workspaceId: w.id }); }}><Icon name="edit" size={13} /> Ayrıntıları düzenle…</button>
-          {s.local && <button className="menu-item" onClick={async () => { try { await api.reveal({ workspace_id: w.id }); setMenu(false); } catch (e) { setErr(String(e)); } }}><Icon name="folder" size={13} /> Klasörde aç</button>}
+          <button className="menu-item" onClick={() => { setMenu(false); s.open({ kind: "diff", workspaceId: w.id }); }}><Icon name="diff" size={13} /> Review changes</button>
+          {!s.local && <button className="menu-item" onClick={() => { setMenu(false); s.open({ kind: "new", workspaceId: w.id }); }}><Icon name="plus" size={13} /> New task</button>}
+          <button className="menu-item" onClick={() => { setMenu(false); s.setDialog({ kind: "renameWorkspace", workspaceId: w.id }); }}><Icon name="edit" size={13} /> Edit details…</button>
+          {s.local && <button className="menu-item" onClick={async () => { try { await api.reveal({ workspace_id: w.id }); setMenu(false); } catch (e) { setErr(String(e)); } }}><Icon name="folder" size={13} /> Open folder</button>}
           {s.local && <OpenInItems target={{ workspace_id: w.id }} onDone={() => setMenu(false)} onErr={setErr} />}
-          <button className="menu-item" onClick={async () => setFlash(await copyText(w.path) ? "Yol kopyalandı" : w.path)}><Icon name="file" size={13} /> Yolu kopyala</button>
-          <button className="menu-item" onClick={async () => setFlash(await copyText(w.branch) ? "Branch adı kopyalandı" : w.branch)}><Icon name="branch" size={13} /> Branch adını kopyala</button>
+          <button className="menu-item" onClick={async () => setFlash(await copyText(w.path) ? "Path copied" : w.path)}><Icon name="file" size={13} /> Copy path</button>
+          <button className="menu-item" onClick={async () => setFlash(await copyText(w.branch) ? "Branch name copied" : w.branch)}><Icon name="branch" size={13} /> Copy branch name</button>
           <div className="am-sep" />
           {primary ? (
-            <div className="muted tiny menu-note">Projenin kendi klasörü: silinemez ya da arşivlenemez. Gerekirse projeyi ADE'den kaldırın.</div>
+            <div className="muted tiny menu-note">The project's own folder: it cannot be deleted or archived. Remove the project from ADE if needed.</div>
           ) : <>
-          <button className="menu-item" disabled={busy} title="Klasör kaldırılır; branch ve geçmiş kalır, istediğinizde geri yüklenir" onClick={archive}>
-            <Icon name="history" size={13} /> Arşivle
+          <button className="menu-item" disabled={busy} title="The folder is removed; the branch and history are kept and can be restored at any time" onClick={archive}>
+            <Icon name="history" size={13} /> Archive
           </button>
           {confirm && loss ? (
             <LossConfirm loss={loss} busy={busy} onYes={() => remove(true)} onNo={() => setConfirm(false)} />
           ) : (
-            <button className="menu-item danger" disabled={busy} title={busy ? "Ajan çalışırken silinemez" : ""} onClick={askRemove}>
-              <Icon name="trash" size={13} /> Workspace'i sil
+            <button className="menu-item danger" disabled={busy} title={busy ? "Cannot delete while the agent is working" : ""} onClick={askRemove}>
+              <Icon name="trash" size={13} /> Delete workspace
             </button>
           )}
           </>}
@@ -300,7 +300,7 @@ function WorkspaceNode({ w }: { w: Workspace }) {
       ))}
       {!s.local && (
         <button className="sb-row run new" onClick={() => s.open({ kind: "new", workspaceId: w.id })}>
-          <Icon name="plus" size={12} /> <span>Yeni görev</span>
+          <Icon name="plus" size={12} /> <span>New task</span>
         </button>
       )}
     </div>
@@ -314,12 +314,12 @@ export function LossConfirm({ loss, keeps, busy, onYes, onNo }: { loss: DeleteLo
     <div className="loss-box">
       {risky ? (
         <div className="loss-text"><Icon name="alert" size={13} /> <span>
-          {[loss.uncommitted > 0 && `${loss.uncommitted} dosyada commit edilmemiş değişiklik`, loss.commits > 0 && `başka hiçbir branch'te olmayan ${loss.commits} commit`].filter(Boolean).join(" ve ")} var. Silerseniz <b>geri getirilemez</b>.
+          This workspace has {[loss.uncommitted > 0 && `uncommitted changes in ${loss.uncommitted} file${loss.uncommitted === 1 ? "" : "s"}`, loss.commits > 0 && `${loss.commits} commit${loss.commits === 1 ? "" : "s"} not on any other branch`].filter(Boolean).join(" and ")}. If you delete it, they <b>cannot be recovered</b>.
         </span></div>
-      ) : <div className="muted tiny">{keeps ? "Klasörü diskte kalır." : "Kaybolacak iş yok. Klasör ve branch silinir; git'in yok saydığı dosyalar (.env gibi) de gider."}</div>}
+      ) : <div className="muted tiny">{keeps ? "Its folder stays on disk." : "No work will be lost. The folder and branch are deleted, along with files ignored by git (such as .env)."}</div>}
       <div className="row">
-        <button className="btn danger sm" disabled={busy} onClick={onYes}>{risky ? "Yine de sil" : "Sil"}</button>
-        <button className="btn ghost sm" onClick={onNo}>Vazgeç</button>
+        <button className="btn danger sm" disabled={busy} onClick={onYes}>{risky ? "Delete anyway" : "Delete"}</button>
+        <button className="btn ghost sm" onClick={onNo}>Cancel</button>
       </div>
     </div>
   );
@@ -330,7 +330,7 @@ function ArchivedNode({ w }: { w: Workspace }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <div className="sb-row ws archived" title={`${w.branch} — klasör kaldırıldı, branch ve görev geçmişi duruyor`}>
+    <div className="sb-row ws archived" title={`${w.branch} — folder removed, branch and task history kept`}>
       <Icon name="history" size={12} className="muted" />
       <div className="grow">
         <div className="ellipsis muted">{w.name}</div>
@@ -339,14 +339,14 @@ function ArchivedNode({ w }: { w: Workspace }) {
       <button className="link tiny" disabled={busy} onClick={async () => {
         setBusy(true);
         try { await api.unarchive(w.id); await s.reloadProjects(); } catch (e) { setErr(String(e)); } finally { setBusy(false); }
-      }}>{busy ? "…" : "Geri yükle"}</button>
+      }}>{busy ? "…" : "Restore"}</button>
     </div>
   );
 }
 
 function NewWorkspaceForm({ project, done }: { project: Project; done: () => void }) {
   const s = useStore();
-  const [name, setName] = useState(`ajan-${(s.workspaces[project.id]?.length ?? 0) + 1}`);
+  const [name, setName] = useState(`agent-${(s.workspaces[project.id]?.length ?? 0) + 1}`);
   const [base, setBase] = useState(project.default_branch);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -367,13 +367,13 @@ function NewWorkspaceForm({ project, done }: { project: Project; done: () => voi
   };
   return (
     <form className="sb-form" onSubmit={submit}>
-      <div className="muted tiny">Yeni workspace — kendi branch'i olan ayrı bir çalışma kopyası</div>
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ad" autoFocus />
-      <input value={base} onChange={(e) => setBase(e.target.value)} placeholder="Hangi branch'ten?" />
+      <div className="muted tiny">New workspace — a separate working copy with its own branch</div>
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" autoFocus />
+      <input value={base} onChange={(e) => setBase(e.target.value)} placeholder="Base branch" />
       {err && <div className="err tiny">{err}</div>}
       <div className="row">
-        <button className="btn primary sm" disabled={busy}>{busy ? "Hazırlanıyor…" : "Oluştur"}</button>
-        <button type="button" className="btn ghost sm" onClick={done}>Vazgeç</button>
+        <button className="btn primary sm" disabled={busy}>{busy ? "Preparing…" : "Create"}</button>
+        <button type="button" className="btn ghost sm" onClick={done}>Cancel</button>
       </div>
     </form>
   );
@@ -409,11 +409,11 @@ function Bots() {
   return (
     <div className="sb-bots">
       <div className="sb-section clickable" onClick={() => setOpen(!open)}>
-        <span><Icon name={open ? "chevronDown" : "chevronRight"} size={11} /> Botlar {s.bots.length > 0 && <span className="muted">({s.bots.length})</span>}</span>
-        <button className="ibtn" title="Yeni bot" onClick={(e) => { e.stopPropagation(); s.setDialog({ kind: "newBot" }); }}><Icon name="plus" size={14} /></button>
+        <span><Icon name={open ? "chevronDown" : "chevronRight"} size={11} /> Bots {s.bots.length > 0 && <span className="muted">({s.bots.length})</span>}</span>
+        <button className="ibtn" title="New bot" onClick={(e) => { e.stopPropagation(); s.setDialog({ kind: "newBot" }); }}><Icon name="plus" size={14} /></button>
       </div>
       {open && s.bots.length === 0 && (
-        <button className="sb-hint" onClick={() => s.setDialog({ kind: "newBot" })}>+ İlk botunuzu oluşturun: adı, kimliği ve ajanı olan bir takım arkadaşı</button>
+        <button className="sb-hint" onClick={() => s.setDialog({ kind: "newBot" })}>+ Create your first bot: a teammate with a name, an identity and an agent</button>
       )}
       {open && s.bots.map((b) => {
         const runs = s.runs.filter((r) => r.workspace_id === b.workspace_id);
@@ -427,21 +427,21 @@ function Bots() {
               <span className="bot-dot">{b.name[0]?.toUpperCase()}<StatusDot status={status} size={7} /></span>
               <div className="grow">
                 <div className="ellipsis">{b.name}</div>
-                <div className="muted tiny ellipsis">{modelName(s, `cli:${b.agent}`)} · {project ? project.name : "bağımsız"}{status !== "none" ? ` · ${STATUS_TR[status]}` : ""}</div>
+                <div className="muted tiny ellipsis">{modelName(s, `cli:${b.agent}`)} · {project ? project.name : "standalone"}{status !== "none" ? ` · ${STATUS_TR[status]}` : ""}</div>
               </div>
-              <button className="ibtn soft" title="Bot işlemleri" onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); setErr(null); setConfirm(false); }}><Icon name="list" size={13} /></button>
+              <button className="ibtn soft" title="Bot actions" onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); setErr(null); setConfirm(false); }}><Icon name="list" size={13} /></button>
             </div>
             {menu === b.id && (
               <div className="ws-menu" onMouseLeave={() => setMenu(null)}>
-                <button className="menu-item" onClick={() => { setMenu(null); s.setDialog({ kind: "editBot", botId: b.id }); }}><Icon name="edit" size={13} /> Botu düzenle…</button>
-                <button className="menu-item" onClick={() => { setMenu(null); s.open({ kind: "diff", workspaceId: b.workspace_id }); }}><Icon name="diff" size={13} /> Farkları incele</button>
-                <button className="menu-item" onClick={async () => { try { await api.reveal({ workspace_id: b.workspace_id }); setMenu(null); } catch (e) { setErr(String(e)); } }}><Icon name="folder" size={13} /> Klasörde aç</button>
+                <button className="menu-item" onClick={() => { setMenu(null); s.setDialog({ kind: "editBot", botId: b.id }); }}><Icon name="edit" size={13} /> Edit bot…</button>
+                <button className="menu-item" onClick={() => { setMenu(null); s.open({ kind: "diff", workspaceId: b.workspace_id }); }}><Icon name="diff" size={13} /> Review changes</button>
+                <button className="menu-item" onClick={async () => { try { await api.reveal({ workspace_id: b.workspace_id }); setMenu(null); } catch (e) { setErr(String(e)); } }}><Icon name="folder" size={13} /> Open folder</button>
                 <OpenInItems target={{ workspace_id: b.workspace_id }} onDone={() => setMenu(null)} onErr={setErr} />
-                <button className="menu-item" onClick={async () => { const w = s.workspaceById(b.workspace_id); if (w) setFlash(await copyText(w.path) ? "Yol kopyalandı" : w.path); }}><Icon name="file" size={13} /> Yolu kopyala</button>
+                <button className="menu-item" onClick={async () => { const w = s.workspaceById(b.workspace_id); if (w) setFlash(await copyText(w.path) ? "Path copied" : w.path); }}><Icon name="file" size={13} /> Copy path</button>
                 <div className="am-sep" />
                 {confirm && loss
                   ? <LossConfirm loss={loss} keeps={!b.project_id} onYes={() => remove(b, true)} onNo={() => setConfirm(false)} />
-                  : <button className="menu-item danger" onClick={() => askRemove(b)}><Icon name="trash" size={13} /> Botu sil…</button>}
+                  : <button className="menu-item danger" onClick={() => askRemove(b)}><Icon name="trash" size={13} /> Delete bot…</button>}
                 {flash && <div className="muted tiny menu-note">{flash}</div>}
                 {err && <div className="err tiny">{err}</div>}
               </div>

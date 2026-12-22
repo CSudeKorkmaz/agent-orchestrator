@@ -35,26 +35,26 @@ impl LlmProvider for MockProvider {
             ]
         };
         let (content, stop) = match done {
-            0 => (step("Önce depoya bakıyorum.", "list_dir", json!({"path": "."})), StopReason::ToolUse),
-            1 => (step("TODO'ları arıyorum.", "search_code", json!({"pattern": "TODO"})), StopReason::ToolUse),
+            0 => (step("Looking at the repository first.", "list_dir", json!({"path": "."})), StopReason::ToolUse),
+            1 => (step("Searching for TODOs.", "search_code", json!({"pattern": "TODO"})), StopReason::ToolUse),
             2 => (
                 step(
-                    "Notlarımı bir dosyaya yazıyorum.",
+                    "Writing my notes to a file.",
                     "write_file",
-                    json!({"path": "ADE_NOTES.md", "content": format!("# ADE notları\n\nGörev: {prompt}\n")}),
+                    json!({"path": "ADE_NOTES.md", "content": format!("# ADE notes\n\nTask: {prompt}\n")}),
                 ),
                 StopReason::ToolUse,
             ),
             3 => (
                 step(
-                    "Değişikliği doğrulamak için bir komut çalıştıracağım.",
+                    "I will run a command to verify the change.",
                     "run_command",
-                    json!({"command": "echo 'ajan buradaydı' >> ADE_NOTES.md && wc -l ADE_NOTES.md"}),
+                    json!({"command": "echo 'agent was here' >> ADE_NOTES.md && wc -l ADE_NOTES.md"}),
                 ),
                 StopReason::ToolUse,
             ),
             _ => (
-                vec![Block::Text { text: "Bitti: depoyu inceledim, ADE_NOTES.md dosyasını oluşturdum.".into() }],
+                vec![Block::Text { text: "Done: I reviewed the repository and created ADE_NOTES.md.".into() }],
                 StopReason::EndTurn,
             ),
         };

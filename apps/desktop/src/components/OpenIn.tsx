@@ -27,7 +27,7 @@ export function OpenInItems({ target, onDone, onErr }: { target: Target; onDone:
     <>
       {sorted.map((e) => (
         <button key={e.id} className="menu-item" onClick={async () => { try { await api.openIn(e.id, target); onDone(); } catch (x) { onErr(String(x)); } }}>
-          <Icon name="external" size={13} /> {e.name} ile aç{e.id === def ? <span className="muted tiny"> · varsayılan</span> : null}
+          <Icon name="external" size={13} /> Open in {e.name}{e.id === def ? <span className="muted tiny"> · default</span> : null}
         </button>
       ))}
     </>
@@ -44,17 +44,17 @@ export function OpenInButton({ target }: { target: Target }) {
   const d = eds.find((e) => e.id === def);
   return (
     <span className="openin">
-      <button className="btn ghost sm" title={err ?? (d ? `${d.name} ile aç` : "Editörde aç")}
+      <button className="btn ghost sm" title={err ?? (d ? `Open in ${d.name}` : "Open in editor")}
         onClick={async () => {
           setErr(null);
           if (d) { try { await api.openIn(d.id, target); } catch (e) { setErr(String(e)); } } else setMenu(!menu);
         }}>
-        <Icon name="external" size={13} /> {d ? d.name : "Editörde aç"}
+        <Icon name="external" size={13} /> {d ? d.name : "Open in editor"}
       </button>
       {menu && (
         <div className="ws-menu openin-menu" onMouseLeave={() => setMenu(false)}>
           <OpenInItems target={target} onDone={() => setMenu(false)} onErr={setErr} />
-          <div className="muted tiny menu-note">Varsayılanı Ayarlar → Genel'den seçin.</div>
+          <div className="muted tiny menu-note">Choose the default in Settings → General.</div>
         </div>
       )}
       {err && <span className="err tiny">{err}</span>}
